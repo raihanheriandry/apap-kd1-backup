@@ -1,0 +1,21 @@
+services:
+  sikd1-postgres:
+    image: postgres:16-alpine
+    container_name: sikd1-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sikd1_db
+      POSTGRES_USER: sikd1_user
+      POSTGRES_PASSWORD: sikd1_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - sikd1-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sikd1_user -d sikd1_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  sikd1-postgres-data:

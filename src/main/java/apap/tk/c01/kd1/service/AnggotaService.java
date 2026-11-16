@@ -1,0 +1,31 @@
+package apap.tk.c01.kd1.service;
+
+import apap.tk.c01.kd1.dto.request.CreateAnggotaRequest;
+import apap.tk.c01.kd1.dto.request.KeluarAnggotaRequest;
+import apap.tk.c01.kd1.dto.request.UpdateAnggotaRequest;
+import apap.tk.c01.kd1.dto.request.UpdateStatusAnggotaRequest;
+import apap.tk.c01.kd1.dto.request.VerifikasiAnggotaRequest;
+import apap.tk.c01.kd1.dto.response.DetailAnggotaResponse;
+import apap.tk.c01.kd1.model.Anggota;
+
+import java.util.List;
+
+public interface AnggotaService {
+
+    List<Anggota> getAllAnggota(String search, String status);
+
+    DetailAnggotaResponse getAnggotaById(String id);
+
+    Anggota getAnggotaEntityById(String id);
+
+    Anggota createAnggota(CreateAnggotaRequest request);
+
+    Anggota updateAnggota(String id, UpdateAnggotaRequest request);
+
+    Anggota verifikasiAnggota(String id, VerifikasiAnggotaRequest request);
+
+    Anggota keluarAnggota(String id, KeluarAnggotaRequest request);
+
+    Anggota updateStatusKeanggotaan(String id, UpdateStatusAnggotaRequest request);
+}
+

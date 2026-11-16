@@ -1,0 +1,27 @@
+server:
+  port: 8081
+
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  application:
+    name: kd1-be
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/sikd1_db}
+    username: ${DB_USERNAME:sikd1_user}
+    password: ${DB_PASSWORD:sikd1_password}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+jwt:
+  secret: ${JWT_SECRET:supersecretkeypanjangminimal32karakterapapc01kd1}
+
+api:
+  internal:
+    key: ${API_KEY:sikopdes-internal-api-key-c01}
