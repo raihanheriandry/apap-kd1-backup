@@ -17,6 +17,8 @@ public interface AkunRepository extends JpaRepository<Akun, String> {
 
     boolean existsByUsername(String username);
 
+    boolean existsByAnggotaId(String anggotaId);
+
     @Query("SELECT a FROM Akun a WHERE " +
            "(:role IS NULL OR a.role = :role) AND " +
            "(:isAktif IS NULL OR a.isAktif = :isAktif) " +

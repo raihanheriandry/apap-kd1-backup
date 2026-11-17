@@ -80,7 +80,7 @@ public class KepatuhanServiceImpl implements KepatuhanService {
             boolean allPaid = true;
 
             for (String periode : tigaPeriode) {
-                boolean paid = simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriode(a.getId(), "WAJIB", periode);
+                boolean paid = simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriodeAndStatus(a.getId(), "WAJIB", periode, "AKTIF");
                 statusBayar.put(periode, paid);
                 if (!paid) {
                     allPaid = false;
@@ -157,7 +157,7 @@ public class KepatuhanServiceImpl implements KepatuhanService {
 
                 List<String> tunggakan = new ArrayList<>();
                 for (String p : tigaPeriode) {
-                    boolean paid = simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriode(a.getId(), "WAJIB", p);
+                    boolean paid = simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriodeAndStatus(a.getId(), "WAJIB", p, "AKTIF");
                     if (!paid) {
                         tunggakan.add(p);
                     }

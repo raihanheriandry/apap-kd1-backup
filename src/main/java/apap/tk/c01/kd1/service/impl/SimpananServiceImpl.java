@@ -1,8 +1,11 @@
 package apap.tk.c01.kd1.service.impl;
 
+import apap.tk.c01.kd1.dto.request.BatalSimpananRequest;
 import apap.tk.c01.kd1.dto.request.CreateSimpananPokokRequest;
 import apap.tk.c01.kd1.dto.request.CreateSimpananRequest;
+import apap.tk.c01.kd1.dto.request.UpdateSimpananRequest;
 import apap.tk.c01.kd1.exception.BadRequestException;
+import apap.tk.c01.kd1.exception.ConflictException;
 import apap.tk.c01.kd1.exception.ResourceNotFoundException;
 import apap.tk.c01.kd1.model.Anggota;
 import apap.tk.c01.kd1.model.RiwayatStatusAnggota;
@@ -46,12 +49,27 @@ public class SimpananServiceImpl implements SimpananService {
     @Override
     @Transactional(readOnly = true)
     public List<Simpanan> getAllSimpanan(String search, String jenis, String periode, Long nominalMin, Long nominalMax) {
+        return getAllSimpanan(search, jenis, periode, null, nominalMin, nominalMax, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Simpanan> getAllSimpanan(String search, String jenis, String periode, String status, Long nominalMin, Long nominalMax, String anggotaIdFilter) {
         String cleanSearch = (search != null && !search.trim().isEmpty()) ? search.trim().toLowerCase() : null;
         String cleanJenis = (jenis != null && !jenis.trim().isEmpty() && !jenis.equalsIgnoreCase("ALL")) ? jenis.trim() : null;
         String cleanPeriode = (periode != null && !periode.trim().isEmpty() && !periode.equalsIgnoreCase("ALL")) ? periode.trim() : null;
+        String cleanStatus = (status != null && !status.trim().isEmpty() && !status.equalsIgnoreCase("ALL")) ? status.trim().toUpperCase() : null;
 
         Specification<Simpanan> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
+
+            if (anggotaIdFilter != null && !anggotaIdFilter.isBlank()) {
+                predicates.add(cb.equal(root.get("anggota").get("id"), anggotaIdFilter.trim()));
+            }
+
+            if (cleanStatus != null) {
+                predicates.add(cb.equal(root.get("status"), cleanStatus));
+            }
 
             if (cleanJenis != null) {
                 predicates.add(cb.equal(root.get("jenisSimpanan"), cleanJenis));
@@ -112,7 +130,7 @@ public class SimpananServiceImpl implements SimpananService {
             throw new BadRequestException("Tanggal setor tidak boleh berada di masa depan");
         }
 
-        if (simpananRepository.existsByAnggota_IdAndJenisSimpanan(anggota.getId(), "POKOK")) {
+        if (simpananRepository.existsByAnggota_IdAndJenisSimpananAndStatus(anggota.getId(), "POKOK", "AKTIF")) {
             throw new BadRequestException("Anggota ini sudah memiliki simpanan pokok");
         }
 
@@ -127,6 +145,7 @@ public class SimpananServiceImpl implements SimpananService {
                 .nominal(request.getNominal())
                 .tanggalSetor(request.getTanggalSetor())
                 .periode(null)
+                .status("AKTIF")
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
@@ -214,7 +233,7 @@ public class SimpananServiceImpl implements SimpananService {
                 }
             }
 
-            if (simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriode(anggota.getId(), "WAJIB", request.getPeriode())) {
+            if (simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriodeAndStatus(anggota.getId(), "WAJIB", request.getPeriode(), "AKTIF")) {
                 throw new BadRequestException("Simpanan wajib untuk periode " + request.getPeriode() + " sudah pernah tercatat untuk anggota ini");
             }
 
@@ -226,6 +245,7 @@ public class SimpananServiceImpl implements SimpananService {
                     .nominal(request.getNominal())
                     .tanggalSetor(request.getTanggalSetor())
                     .periode(request.getPeriode())
+                    .status("AKTIF")
                     .createdAt(now)
                     .updatedAt(now)
                     .build();
@@ -254,12 +274,159 @@ public class SimpananServiceImpl implements SimpananService {
                     .nominal(request.getNominal())
                     .tanggalSetor(request.getTanggalSetor())
                     .periode(null)
+                    .status("AKTIF")
                     .createdAt(now)
                     .updatedAt(now)
                     .build();
 
             return simpananRepository.save(simpanan);
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long getSaldoSukarela(String anggotaId) {
+        Long totalSukarelaAktif = simpananRepository.sumSimpananByAnggotaIdAndJenis(anggotaId, "SUKARELA");
+        return totalSukarelaAktif != null ? totalSukarelaAktif : 0L;
+    }
+
+    @Override
+    @Transactional
+    public Simpanan updateSimpanan(String id, UpdateSimpananRequest request) {
+        Simpanan simpanan = getSimpananById(id);
+
+        if (!"AKTIF".equalsIgnoreCase(simpanan.getStatus())) {
+            throw new BadRequestException("Hanya simpanan berstatus AKTIF yang dapat dikoreksi");
+        }
+
+        if ("POKOK".equalsIgnoreCase(simpanan.getJenisSimpanan())) {
+            throw new ConflictException("Simpanan Pokok tidak dapat dikoreksi");
+        }
+
+        if (simpanan.getKeterangan() != null && simpanan.getKeterangan().toUpperCase().contains("SHU")) {
+            throw new ConflictException("Simpanan hasil pembagian SHU tidak dapat dikoreksi");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        if ("WAJIB".equalsIgnoreCase(simpanan.getJenisSimpanan())) {
+            if (request.getNominal() != null) {
+                if (request.getNominal() < 20000L) {
+                    throw new BadRequestException("Nominal simpanan wajib minimal Rp20.000");
+                }
+                simpanan.setNominal(request.getNominal());
+            }
+
+            if (request.getTanggalSetor() != null) {
+                if (request.getTanggalSetor().isAfter(LocalDate.now())) {
+                    throw new BadRequestException("Tanggal setor tidak boleh berada di masa depan");
+                }
+                simpanan.setTanggalSetor(request.getTanggalSetor());
+            }
+
+            if (request.getPeriode() != null && !request.getPeriode().isBlank()) {
+                String newPeriode = request.getPeriode().trim();
+                if (!newPeriode.matches("^\\d{4}-(0[1-9]|1[0-2])$")) {
+                    throw new BadRequestException("Periode simpanan wajib harus dalam format YYYY-MM (misal: 2026-09)");
+                }
+
+                YearMonth periodeYm = YearMonth.parse(newPeriode);
+                YearMonth currentYm = YearMonth.now();
+                if (periodeYm.isAfter(currentYm)) {
+                    throw new BadRequestException("Periode simpanan wajib tidak boleh melebihi bulan berjalan (" + currentYm + ")");
+                }
+
+                if (simpanan.getAnggota().getTanggalAktivasi() != null) {
+                    YearMonth aktivasiYm = YearMonth.from(simpanan.getAnggota().getTanggalAktivasi());
+                    if (periodeYm.isBefore(aktivasiYm)) {
+                        throw new BadRequestException("Periode simpanan wajib tidak boleh lebih awal dari bulan tanggal aktivasi (" + aktivasiYm + ")");
+                    }
+                }
+
+                if (!newPeriode.equals(simpanan.getPeriode()) &&
+                        simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriodeAndStatus(simpanan.getAnggota().getId(), "WAJIB", newPeriode, "AKTIF")) {
+                    throw new ConflictException("Simpanan wajib untuk periode " + newPeriode + " sudah pernah tercatat untuk anggota ini");
+                }
+
+                simpanan.setPeriode(newPeriode);
+            }
+
+            if (request.getKeterangan() != null) {
+                simpanan.setKeterangan(request.getKeterangan().trim());
+            }
+
+        } else if ("SUKARELA".equalsIgnoreCase(simpanan.getJenisSimpanan())) {
+            if (request.getPeriode() != null && !request.getPeriode().trim().isEmpty()) {
+                throw new BadRequestException("Simpanan sukarela tidak boleh memiliki periode");
+            }
+
+            if (request.getTanggalSetor() != null) {
+                if (request.getTanggalSetor().isAfter(LocalDate.now())) {
+                    throw new BadRequestException("Tanggal setor tidak boleh berada di masa depan");
+                }
+                simpanan.setTanggalSetor(request.getTanggalSetor());
+            }
+
+            if (request.getNominal() != null) {
+                if (request.getNominal() <= 0L) {
+                    throw new BadRequestException("Nominal simpanan sukarela harus lebih dari Rp0");
+                }
+                long currentSaldo = getSaldoSukarela(simpanan.getAnggota().getId());
+                long newSaldo = currentSaldo - simpanan.getNominal() + request.getNominal();
+                if (newSaldo < 0) {
+                    throw new ConflictException("Perubahan nominal simpanan sukarela ditolak karena membuat saldo sukarela menjadi negatif (saldo saat ini: Rp" + currentSaldo + ")");
+                }
+                simpanan.setNominal(request.getNominal());
+            }
+
+            if (request.getKeterangan() != null) {
+                simpanan.setKeterangan(request.getKeterangan().trim());
+            }
+        }
+
+        simpanan.setUpdatedAt(now);
+        return simpananRepository.save(simpanan);
+    }
+
+    @Override
+    @Transactional
+    public Simpanan batalSimpanan(String id, BatalSimpananRequest request, String username) {
+        Simpanan simpanan = getSimpananById(id);
+
+        if (!"AKTIF".equalsIgnoreCase(simpanan.getStatus())) {
+            throw new BadRequestException("Hanya simpanan berstatus AKTIF yang dapat dibatalkan");
+        }
+
+        if ("POKOK".equalsIgnoreCase(simpanan.getJenisSimpanan())) {
+            throw new ConflictException("Simpanan Pokok tidak dapat dibatalkan");
+        }
+
+        if (simpanan.getKeterangan() != null && simpanan.getKeterangan().toUpperCase().contains("SHU")) {
+            throw new ConflictException("Simpanan hasil pembagian SHU tidak dapat dibatalkan");
+        }
+
+        String alasan = (request != null) ? request.getEffectiveAlasan() : null;
+        if (alasan == null || alasan.isBlank()) {
+            throw new BadRequestException("Alasan pembatalan wajib diisi");
+        }
+
+        if ("SUKARELA".equalsIgnoreCase(simpanan.getJenisSimpanan())) {
+            long currentSaldo = getSaldoSukarela(simpanan.getAnggota().getId());
+            long newSaldo = currentSaldo - simpanan.getNominal();
+            if (newSaldo < 0) {
+                throw new ConflictException("Pembatalan simpanan sukarela ditolak karena membuat saldo sukarela menjadi negatif (saldo saat ini: Rp" + currentSaldo + ")");
+            }
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        simpanan.setStatus("DIBATALKAN");
+        simpanan.setKeterangan(alasan);
+        simpanan.setAlasanPembatalan(alasan);
+        simpanan.setDibatalkanPada(now);
+        simpanan.setDibatalkanOleh(username != null ? username : "PENGURUS");
+        simpanan.setUpdatedAt(now);
+
+        return simpananRepository.save(simpanan);
     }
 
     private String generateNextSimpananId() {

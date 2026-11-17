@@ -10,12 +10,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(
-        name = "simpanan",
-        uniqueConstraints = {
-                @UniqueConstraint(name = "uk_simpanan_anggota_periode", columnNames = {"anggota_id", "periode"})
-        }
-)
+@Table(name = "simpanan")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -43,6 +38,22 @@ public class Simpanan {
     @Column(name = "periode", length = 7)
     private String periode;
 
+    @Builder.Default
+    @Column(name = "status", length = 20, nullable = false)
+    private String status = "AKTIF";
+
+    @Column(name = "keterangan", columnDefinition = "TEXT")
+    private String keterangan;
+
+    @Column(name = "alasan_pembatalan", columnDefinition = "TEXT")
+    private String alasanPembatalan;
+
+    @Column(name = "dibatalkan_pada")
+    private LocalDateTime dibatalkanPada;
+
+    @Column(name = "dibatalkan_oleh", length = 100)
+    private String dibatalkanOleh;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -50,6 +61,11 @@ public class Simpanan {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
+
+    @JsonProperty("statusSimpanan")
+    public String getStatusSimpanan() {
+        return this.status;
+    }
 
     @JsonProperty("anggotaId")
     public String getAnggotaId() {

@@ -112,7 +112,8 @@ public class StatistikServiceImpl implements StatistikService {
         long totalSukarela = 0L;
 
         for (Simpanan s : allSimpanan) {
-            if (s.getTanggalSetor() != null &&
+            if ("AKTIF".equalsIgnoreCase(s.getStatus()) &&
+                    s.getTanggalSetor() != null &&
                     !s.getTanggalSetor().isBefore(startDate) &&
                     !s.getTanggalSetor().isAfter(endDate)) {
                 if ("POKOK".equalsIgnoreCase(s.getJenisSimpanan())) {
@@ -144,7 +145,8 @@ public class StatistikServiceImpl implements StatistikService {
             long mSukarela = 0L;
 
             for (Simpanan s : allSimpanan) {
-                if (s.getTanggalSetor() != null &&
+                if ("AKTIF".equalsIgnoreCase(s.getStatus()) &&
+                        s.getTanggalSetor() != null &&
                         !s.getTanggalSetor().isBefore(mStart) &&
                         !s.getTanggalSetor().isAfter(mEnd)) {
                     if ("POKOK".equalsIgnoreCase(s.getJenisSimpanan())) {

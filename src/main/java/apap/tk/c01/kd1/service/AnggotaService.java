@@ -2,6 +2,7 @@ package apap.tk.c01.kd1.service;
 
 import apap.tk.c01.kd1.dto.request.CreateAnggotaRequest;
 import apap.tk.c01.kd1.dto.request.KeluarAnggotaRequest;
+import apap.tk.c01.kd1.dto.request.TolakAnggotaRequest;
 import apap.tk.c01.kd1.dto.request.UpdateAnggotaRequest;
 import apap.tk.c01.kd1.dto.request.UpdateStatusAnggotaRequest;
 import apap.tk.c01.kd1.dto.request.VerifikasiAnggotaRequest;
@@ -23,6 +24,8 @@ public interface AnggotaService {
     Anggota updateAnggota(String id, UpdateAnggotaRequest request);
 
     Anggota verifikasiAnggota(String id, VerifikasiAnggotaRequest request);
+
+    Anggota tolakAnggota(String id, TolakAnggotaRequest request);
 
     Anggota keluarAnggota(String id, KeluarAnggotaRequest request);
 

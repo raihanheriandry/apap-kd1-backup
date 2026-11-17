@@ -6,6 +6,7 @@ import apap.tk.c01.kd1.dto.response.AkunResponse;
 import apap.tk.c01.kd1.exception.BadRequestException;
 import apap.tk.c01.kd1.exception.ResourceNotFoundException;
 import apap.tk.c01.kd1.model.Akun;
+import apap.tk.c01.kd1.model.Anggota;
 import apap.tk.c01.kd1.model.Role;
 import apap.tk.c01.kd1.repository.AkunRepository;
 import apap.tk.c01.kd1.repository.AnggotaRepository;
@@ -54,19 +55,54 @@ public class AkunServiceImpl implements AkunService {
     @Transactional
     public AkunResponse createAkun(CreateAkunRequest request) {
         if (request.getRole() == Role.ADMIN) {
-            throw new BadRequestException("Pembuatan akun dengan role ADMIN tidak diizinkan melalui endpoint ini");
+            throw new BadRequestException("Role ADMIN hanya dapat dibuat oleh sistem");
         }
 
-        if (akunRepository.existsByUsername(request.getUsername())) {
-            throw new BadRequestException("Username '" + request.getUsername() + "' sudah terdaftar");
+        if (request.getUsername() == null || request.getUsername().isBlank()) {
+            throw new BadRequestException("Username wajib diisi");
+        }
+
+        if (akunRepository.existsByUsername(request.getUsername().trim())) {
+            throw new BadRequestException("Username '" + request.getUsername().trim() + "' sudah terdaftar");
+        }
+
+        if (request.getPassword() == null || request.getPassword().length() < 8) {
+            throw new BadRequestException("Password minimal 8 karakter");
+        }
+
+        if (request.getRole() == Role.ADMIN || request.getRole() == Role.PENGURUS) {
+            if ((request.getAnggotaId() != null && !request.getAnggotaId().isBlank())
+                    || (request.getGeraiId() != null && !request.getGeraiId().isBlank())
+                    || (request.getGudangId() != null && !request.getGudangId().isBlank())) {
+                throw new BadRequestException("Role " + request.getRole() + " tidak boleh mengisi anggotaId, geraiId, maupun gudangId");
+            }
         }
 
         if (request.getRole() == Role.ANGGOTA) {
             if (request.getAnggotaId() == null || request.getAnggotaId().isBlank()) {
                 throw new BadRequestException("Akun dengan role ANGGOTA wajib menyertakan anggotaId");
             }
-            if (!anggotaRepository.existsById(request.getAnggotaId())) {
-                throw new ResourceNotFoundException("Anggota dengan ID " + request.getAnggotaId() + " tidak ditemukan");
+            Anggota anggota = anggotaRepository.findById(request.getAnggotaId().trim())
+                    .orElseThrow(() -> new ResourceNotFoundException("Anggota dengan ID " + request.getAnggotaId() + " tidak ditemukan"));
+
+            if ("DITOLAK".equalsIgnoreCase(anggota.getStatusKeanggotaan()) || "KELUAR".equalsIgnoreCase(anggota.getStatusKeanggotaan())) {
+                throw new BadRequestException("Anggota berstatus " + anggota.getStatusKeanggotaan() + " tidak dapat dibuatkan akun");
+            }
+
+            if (akunRepository.existsByAnggotaId(request.getAnggotaId().trim())) {
+                throw new BadRequestException("Anggota ini sudah memiliki akun terdaftar");
+            }
+        }
+
+        if (request.getRole() == Role.KASIR) {
+            if (request.getGeraiId() == null || request.getGeraiId().isBlank()) {
+                throw new BadRequestException("Akun dengan role KASIR wajib menyertakan geraiId");
+            }
+        }
+
+        if (request.getRole() == Role.PETUGAS_GUDANG) {
+            if (request.getGudangId() == null || request.getGudangId().isBlank()) {
+                throw new BadRequestException("Akun dengan role PETUGAS_GUDANG wajib menyertakan gudangId");
             }
         }
 
@@ -76,13 +112,13 @@ public class AkunServiceImpl implements AkunService {
 
         Akun akun = Akun.builder()
                 .id(id)
-                .username(request.getUsername())
+                .username(request.getUsername().trim())
                 .password(passwordEncoder.encode(request.getPassword()))
-                .nama(request.getNama())
+                .nama(request.getNama().trim())
                 .role(request.getRole())
-                .anggotaId(request.getRole() == Role.ANGGOTA ? request.getAnggotaId() : null)
-                .geraiId(request.getRole() == Role.KASIR ? request.getGeraiId() : null)
-                .gudangId(request.getRole() == Role.PETUGAS_GUDANG ? request.getGudangId() : null)
+                .anggotaId(request.getRole() == Role.ANGGOTA ? request.getAnggotaId().trim() : null)
+                .geraiId(request.getRole() == Role.KASIR ? request.getGeraiId().trim() : null)
+                .gudangId(request.getRole() == Role.PETUGAS_GUDANG ? request.getGudangId().trim() : null)
                 .isAktif(true)
                 .build();
 

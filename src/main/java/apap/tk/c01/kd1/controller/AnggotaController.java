@@ -2,6 +2,7 @@ package apap.tk.c01.kd1.controller;
 
 import apap.tk.c01.kd1.dto.request.CreateAnggotaRequest;
 import apap.tk.c01.kd1.dto.request.KeluarAnggotaRequest;
+import apap.tk.c01.kd1.dto.request.TolakAnggotaRequest;
 import apap.tk.c01.kd1.dto.request.UpdateAnggotaRequest;
 import apap.tk.c01.kd1.dto.request.UpdateStatusAnggotaRequest;
 import apap.tk.c01.kd1.dto.request.VerifikasiAnggotaRequest;
@@ -71,13 +72,20 @@ public class AnggotaController {
     @PreAuthorize("hasAnyRole('ADMIN', 'PENGURUS')")
     public ResponseEntity<BaseResponse<Anggota>> verifikasiAnggota(
             @PathVariable("id") String id,
-            @Valid @RequestBody VerifikasiAnggotaRequest request
+            @RequestBody(required = false) VerifikasiAnggotaRequest request
     ) {
         Anggota updated = anggotaService.verifikasiAnggota(id, request);
-        String actionMsg = "VERIFIKASI".equalsIgnoreCase(request.getAction())
-                ? "Anggota berhasil diverifikasi"
-                : "Pendaftaran anggota berhasil ditolak";
-        return ResponseEntity.ok(BaseResponse.success(updated, actionMsg));
+        return ResponseEntity.ok(BaseResponse.success(updated, "Anggota berhasil diverifikasi"));
+    }
+
+    @PostMapping("/{id}/tolak")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PENGURUS')")
+    public ResponseEntity<BaseResponse<Anggota>> tolakAnggota(
+            @PathVariable("id") String id,
+            @Valid @RequestBody TolakAnggotaRequest request
+    ) {
+        Anggota updated = anggotaService.tolakAnggota(id, request);
+        return ResponseEntity.ok(BaseResponse.success(updated, "Pendaftaran anggota berhasil ditolak"));
     }
 
     @DeleteMapping("/{id}/keluar")

@@ -2,11 +2,13 @@ package apap.tk.c01.kd1.service.impl;
 
 import apap.tk.c01.kd1.dto.request.CreateAnggotaRequest;
 import apap.tk.c01.kd1.dto.request.KeluarAnggotaRequest;
+import apap.tk.c01.kd1.dto.request.TolakAnggotaRequest;
 import apap.tk.c01.kd1.dto.request.UpdateAnggotaRequest;
 import apap.tk.c01.kd1.dto.request.UpdateStatusAnggotaRequest;
 import apap.tk.c01.kd1.dto.request.VerifikasiAnggotaRequest;
 import apap.tk.c01.kd1.dto.response.DetailAnggotaResponse;
 import apap.tk.c01.kd1.exception.BadRequestException;
+import apap.tk.c01.kd1.exception.ConflictException;
 import apap.tk.c01.kd1.exception.ResourceNotFoundException;
 import apap.tk.c01.kd1.model.Anggota;
 import apap.tk.c01.kd1.model.RiwayatStatusAnggota;
@@ -216,58 +218,72 @@ public class AnggotaServiceImpl implements AnggotaService {
         Anggota anggota = getAnggotaEntityById(id);
 
         if (!"MENUNGGU_VERIFIKASI".equalsIgnoreCase(anggota.getStatusKeanggotaan())) {
-            throw new BadRequestException("Hanya anggota berstatus Menunggu Verifikasi yang dapat diverifikasi atau ditolak");
+            throw new BadRequestException("Hanya anggota berstatus Menunggu Verifikasi yang dapat diverifikasi");
         }
 
-        String action = request.getAction() != null ? request.getAction().trim().toUpperCase() : "";
+        String action = (request != null && request.getAction() != null) ? request.getAction().trim().toUpperCase() : "VERIFIKASI";
+        if ("TOLAK".equals(action)) {
+            TolakAnggotaRequest tolakReq = TolakAnggotaRequest.builder()
+                    .alasan(request != null ? request.getAlasan() : null)
+                    .build();
+            return tolakAnggota(id, tolakReq);
+        }
+
         LocalDateTime now = LocalDateTime.now();
+        anggota.setStatusKeanggotaan("MENUNGGU_SETORAN_POKOK");
+        anggota.setUpdatedAt(now);
+        Anggota updated = anggotaRepository.save(anggota);
 
-        if ("VERIFIKASI".equals(action)) {
-            anggota.setStatusKeanggotaan("MENUNGGU_SETORAN_POKOK");
-            anggota.setUpdatedAt(now);
-            Anggota updated = anggotaRepository.save(anggota);
+        RiwayatStatusAnggota riwayat = RiwayatStatusAnggota.builder()
+                .id(generateNextRiwayatId())
+                .anggota(updated)
+                .pemeriksaan(null)
+                .statusSebelumnya("MENUNGGU_VERIFIKASI")
+                .statusBaru("MENUNGGU_SETORAN_POKOK")
+                .tanggalPerubahan(now)
+                .alasan(request != null && request.getAlasan() != null && !request.getAlasan().isBlank() ? request.getAlasan().trim() : "Verifikasi data berhasil")
+                .diubahOleh("PENGURUS")
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        riwayatStatusAnggotaRepository.save(riwayat);
 
-            RiwayatStatusAnggota riwayat = RiwayatStatusAnggota.builder()
-                    .id(generateNextRiwayatId())
-                    .anggota(updated)
-                    .pemeriksaan(null)
-                    .statusSebelumnya("MENUNGGU_VERIFIKASI")
-                    .statusBaru("MENUNGGU_SETORAN_POKOK")
-                    .tanggalPerubahan(now)
-                    .alasan(request.getAlasan() != null && !request.getAlasan().isBlank() ? request.getAlasan().trim() : "Verifikasi data berhasil")
-                    .diubahOleh("PENGURUS")
-                    .createdAt(now)
-                    .updatedAt(now)
-                    .build();
-            riwayatStatusAnggotaRepository.save(riwayat);
+        return updated;
+    }
 
-            return updated;
-        } else if ("TOLAK".equals(action)) {
-            if (request.getAlasan() == null || request.getAlasan().trim().isEmpty()) {
-                throw new BadRequestException("Alasan penolakan wajib diisi");
-            }
-            anggota.setStatusKeanggotaan("DITOLAK");
-            anggota.setUpdatedAt(now);
-            Anggota updated = anggotaRepository.save(anggota);
+    @Override
+    @Transactional
+    public Anggota tolakAnggota(String id, TolakAnggotaRequest request) {
+        Anggota anggota = getAnggotaEntityById(id);
 
-            RiwayatStatusAnggota riwayat = RiwayatStatusAnggota.builder()
-                    .id(generateNextRiwayatId())
-                    .anggota(updated)
-                    .pemeriksaan(null)
-                    .statusSebelumnya("MENUNGGU_VERIFIKASI")
-                    .statusBaru("DITOLAK")
-                    .tanggalPerubahan(now)
-                    .alasan(request.getAlasan().trim())
-                    .diubahOleh("PENGURUS")
-                    .createdAt(now)
-                    .updatedAt(now)
-                    .build();
-            riwayatStatusAnggotaRepository.save(riwayat);
-
-            return updated;
-        } else {
-            throw new BadRequestException("Aksi tidak dikenal: " + request.getAction() + ". Gunakan VERIFIKASI atau TOLAK");
+        if (!"MENUNGGU_VERIFIKASI".equalsIgnoreCase(anggota.getStatusKeanggotaan())) {
+            throw new BadRequestException("Hanya anggota berstatus Menunggu Verifikasi yang dapat ditolak");
         }
+
+        if (request == null || request.getAlasan() == null || request.getAlasan().trim().isEmpty()) {
+            throw new BadRequestException("Alasan penolakan wajib diisi");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        anggota.setStatusKeanggotaan("DITOLAK");
+        anggota.setUpdatedAt(now);
+        Anggota updated = anggotaRepository.save(anggota);
+
+        RiwayatStatusAnggota riwayat = RiwayatStatusAnggota.builder()
+                .id(generateNextRiwayatId())
+                .anggota(updated)
+                .pemeriksaan(null)
+                .statusSebelumnya("MENUNGGU_VERIFIKASI")
+                .statusBaru("DITOLAK")
+                .tanggalPerubahan(now)
+                .alasan(request.getAlasan().trim())
+                .diubahOleh("PENGURUS")
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        riwayatStatusAnggotaRepository.save(riwayat);
+
+        return updated;
     }
 
     @Override
@@ -381,14 +397,14 @@ public class AnggotaServiceImpl implements AnggotaService {
 
                 List<String> unpaidPeriods = new ArrayList<>();
                 for (String p : threeCompletedPeriods) {
-                    boolean paid = simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriode(id, "WAJIB", p);
+                    boolean paid = simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriodeAndStatus(id, "WAJIB", p, "AKTIF");
                     if (!paid) {
                         unpaidPeriods.add(p);
                     }
                 }
 
                 if (!unpaidPeriods.isEmpty()) {
-                    throw new BadRequestException("Gagal mengaktifkan kembali anggota. Masih menunggak simpanan wajib periode: " + String.join(", ", unpaidPeriods));
+                    throw new ConflictException("Gagal mengaktifkan kembali anggota. Masih menunggak simpanan wajib periode: " + String.join(", ", unpaidPeriods));
                 }
 
                 anggota.setStatusKeanggotaan("AKTIF");

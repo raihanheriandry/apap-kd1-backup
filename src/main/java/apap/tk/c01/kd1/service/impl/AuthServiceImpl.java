@@ -73,6 +73,15 @@ public class AuthServiceImpl implements AuthService {
             throw new BadRequestException("Password lama yang Anda masukkan tidak sesuai");
         }
 
+        if (request.getPasswordBaru() == null || request.getPasswordBaru().length() < 8) {
+            throw new BadRequestException("Password baru minimal 8 karakter");
+        }
+
+        if (request.getPasswordBaru().equals(request.getPasswordLama()) ||
+                passwordEncoder.matches(request.getPasswordBaru(), akun.getPassword())) {
+            throw new BadRequestException("Password baru harus berbeda dari password lama");
+        }
+
         akun.setPassword(passwordEncoder.encode(request.getPasswordBaru()));
         akunRepository.save(akun);
     }

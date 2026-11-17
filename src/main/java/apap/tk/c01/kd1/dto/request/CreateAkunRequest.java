@@ -18,6 +18,7 @@ public class CreateAkunRequest {
     private String username;
 
     @NotBlank(message = "Password wajib diisi")
+    @jakarta.validation.constraints.Size(min = 8, message = "Password minimal 8 karakter")
     private String password;
 
     @NotBlank(message = "Nama lengkap wajib diisi")
