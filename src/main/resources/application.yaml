@@ -25,3 +25,13 @@ jwt:
 api:
   internal:
     key: ${API_KEY:sikopdes-internal-api-key-c01}
+
+external:
+  kd2:
+    url: ${KD2_BASE_URL:http://localhost:8082}
+  kd3:
+    url: ${KD3_BASE_URL:http://localhost:8083}
+  kd4:
+    url: ${KD4_BASE_URL:http://localhost:8084}
+  kd5:
+    url: ${KD5_BASE_URL:http://localhost:8085}

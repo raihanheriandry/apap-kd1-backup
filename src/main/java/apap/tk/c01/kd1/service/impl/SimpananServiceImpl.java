@@ -4,6 +4,7 @@ import apap.tk.c01.kd1.dto.request.BatalSimpananRequest;
 import apap.tk.c01.kd1.dto.request.CreateSimpananPokokRequest;
 import apap.tk.c01.kd1.dto.request.CreateSimpananRequest;
 import apap.tk.c01.kd1.dto.request.UpdateSimpananRequest;
+import apap.tk.c01.kd1.dto.response.RingkasanSimpananResponse;
 import apap.tk.c01.kd1.exception.BadRequestException;
 import apap.tk.c01.kd1.exception.ConflictException;
 import apap.tk.c01.kd1.exception.ResourceNotFoundException;
@@ -288,6 +289,28 @@ public class SimpananServiceImpl implements SimpananService {
     public long getSaldoSukarela(String anggotaId) {
         Long totalSukarelaAktif = simpananRepository.sumSimpananByAnggotaIdAndJenis(anggotaId, "SUKARELA");
         return totalSukarelaAktif != null ? totalSukarelaAktif : 0L;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RingkasanSimpananResponse getRingkasanSimpananByAnggotaId(String anggotaId) {
+        Anggota anggota = anggotaRepository.findById(anggotaId)
+                .orElseThrow(() -> new ResourceNotFoundException("Anggota dengan ID " + anggotaId + " tidak ditemukan"));
+
+        Long pokok = simpananRepository.sumSimpananByAnggotaIdAndJenis(anggotaId, "POKOK");
+        Long wajib = simpananRepository.sumSimpananByAnggotaIdAndJenis(anggotaId, "WAJIB");
+        Long sukarela = simpananRepository.sumSimpananByAnggotaIdAndJenis(anggotaId, "SUKARELA");
+
+        long p = pokok != null ? pokok : 0L;
+        long w = wajib != null ? wajib : 0L;
+        long s = sukarela != null ? sukarela : 0L;
+
+        return RingkasanSimpananResponse.builder()
+                .totalPokok(p)
+                .totalWajib(w)
+                .totalSukarela(s)
+                .total(p + w + s)
+                .build();
     }
 
     @Override

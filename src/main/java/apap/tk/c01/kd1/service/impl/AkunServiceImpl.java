@@ -11,6 +11,7 @@ import apap.tk.c01.kd1.model.Role;
 import apap.tk.c01.kd1.repository.AkunRepository;
 import apap.tk.c01.kd1.repository.AnggotaRepository;
 import apap.tk.c01.kd1.service.AkunService;
+import apap.tk.c01.kd1.service.ExternalClientService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,15 +25,18 @@ public class AkunServiceImpl implements AkunService {
     private final AkunRepository akunRepository;
     private final AnggotaRepository anggotaRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ExternalClientService externalClientService;
 
     public AkunServiceImpl(
             AkunRepository akunRepository,
             AnggotaRepository anggotaRepository,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            ExternalClientService externalClientService
     ) {
         this.akunRepository = akunRepository;
         this.anggotaRepository = anggotaRepository;
         this.passwordEncoder = passwordEncoder;
+        this.externalClientService = externalClientService;
     }
 
     @Override
@@ -98,12 +102,14 @@ public class AkunServiceImpl implements AkunService {
             if (request.getGeraiId() == null || request.getGeraiId().isBlank()) {
                 throw new BadRequestException("Akun dengan role KASIR wajib menyertakan geraiId");
             }
+            externalClientService.validateGerai(request.getGeraiId().trim());
         }
 
         if (request.getRole() == Role.PETUGAS_GUDANG) {
             if (request.getGudangId() == null || request.getGudangId().isBlank()) {
                 throw new BadRequestException("Akun dengan role PETUGAS_GUDANG wajib menyertakan gudangId");
             }
+            externalClientService.validateGudang(request.getGudangId().trim());
         }
 
         Integer maxId = akunRepository.findMaxIdNumber();
@@ -141,15 +147,23 @@ public class AkunServiceImpl implements AkunService {
         }
 
         if (request.getIsAktif() != null) {
+            if (request.getIsAktif() && akun.getRole() == Role.ANGGOTA && akun.getAnggotaId() != null) {
+                Anggota anggota = anggotaRepository.findById(akun.getAnggotaId()).orElse(null);
+                if (anggota != null && ("DITOLAK".equalsIgnoreCase(anggota.getStatusKeanggotaan()) || "KELUAR".equalsIgnoreCase(anggota.getStatusKeanggotaan()))) {
+                    throw new BadRequestException("Akun ANGGOTA yang anggotanya " + anggota.getStatusKeanggotaan() + " tidak dapat diaktifkan kembali");
+                }
+            }
             akun.setIsAktif(request.getIsAktif());
         }
 
-        if (request.getGeraiId() != null) {
-            akun.setGeraiId(request.getGeraiId());
+        if (request.getGeraiId() != null && !request.getGeraiId().isBlank()) {
+            externalClientService.validateGerai(request.getGeraiId().trim());
+            akun.setGeraiId(request.getGeraiId().trim());
         }
 
-        if (request.getGudangId() != null) {
-            akun.setGudangId(request.getGudangId());
+        if (request.getGudangId() != null && !request.getGudangId().isBlank()) {
+            externalClientService.validateGudang(request.getGudangId().trim());
+            akun.setGudangId(request.getGudangId().trim());
         }
 
         Akun updated = akunRepository.save(akun);

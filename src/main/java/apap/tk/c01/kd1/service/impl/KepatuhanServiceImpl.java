@@ -10,6 +10,7 @@ import apap.tk.c01.kd1.repository.AnggotaRepository;
 import apap.tk.c01.kd1.repository.PemeriksaanKepatuhanRepository;
 import apap.tk.c01.kd1.repository.RiwayatStatusAnggotaRepository;
 import apap.tk.c01.kd1.repository.SimpananRepository;
+import apap.tk.c01.kd1.service.ExternalClientService;
 import apap.tk.c01.kd1.service.KepatuhanService;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -30,17 +31,20 @@ public class KepatuhanServiceImpl implements KepatuhanService {
     private final SimpananRepository simpananRepository;
     private final PemeriksaanKepatuhanRepository pemeriksaanKepatuhanRepository;
     private final RiwayatStatusAnggotaRepository riwayatStatusAnggotaRepository;
+    private final ExternalClientService externalClientService;
 
     public KepatuhanServiceImpl(
             AnggotaRepository anggotaRepository,
             SimpananRepository simpananRepository,
             PemeriksaanKepatuhanRepository pemeriksaanKepatuhanRepository,
-            RiwayatStatusAnggotaRepository riwayatStatusAnggotaRepository
+            RiwayatStatusAnggotaRepository riwayatStatusAnggotaRepository,
+            ExternalClientService externalClientService
     ) {
         this.anggotaRepository = anggotaRepository;
         this.simpananRepository = simpananRepository;
         this.pemeriksaanKepatuhanRepository = pemeriksaanKepatuhanRepository;
         this.riwayatStatusAnggotaRepository = riwayatStatusAnggotaRepository;
+        this.externalClientService = externalClientService;
     }
 
     @Override
@@ -182,6 +186,9 @@ public class KepatuhanServiceImpl implements KepatuhanService {
                             .updatedAt(now)
                             .build();
                     riwayatStatusAnggotaRepository.save(riwayat);
+
+                    // I-2: Notifikasi bekukan plafon ke KD2 dan KD5 (best-effort)
+                    externalClientService.notifyBekukanPlafon(a.getId(), "Menunggak simpanan wajib periode " + String.join(", ", tunggakan));
                 }
             }
         }

@@ -16,3 +16,13 @@ jwt:
 api:
   internal:
     key: sikopdes-internal-api-key-c01
+
+external:
+  kd2:
+    url: http://localhost:8082
+  kd3:
+    url: http://localhost:8083
+  kd4:
+    url: http://localhost:8084
+  kd5:
+    url: http://localhost:8085

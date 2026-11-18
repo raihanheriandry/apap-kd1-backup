@@ -25,5 +25,7 @@ public interface SimpananService {
     Simpanan batalSimpanan(String id, BatalSimpananRequest request, String username);
 
     long getSaldoSukarela(String anggotaId);
+
+    apap.tk.c01.kd1.dto.response.RingkasanSimpananResponse getRingkasanSimpananByAnggotaId(String anggotaId);
 }
 

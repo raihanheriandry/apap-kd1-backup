@@ -30,7 +30,7 @@ public class ApiKeyFilter extends OncePerRequestFilter {
     ) throws ServletException, IOException {
         String path = request.getRequestURI();
 
-        if (path.startsWith("/api/internal/")) {
+        if (path.startsWith("/api/internal")) {
             String apiKeyHeader = request.getHeader("X-API-KEY");
             if (apiKeyHeader == null || !apiKeyHeader.equals(internalApiKey)) {
                 response.setStatus(HttpStatus.UNAUTHORIZED.value());
