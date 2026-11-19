@@ -1,13 +1,21 @@
 package apap.tk.c01.kd1.controller;
 
 import apap.tk.c01.kd1.dto.request.BatchAnggotaRequest;
+import apap.tk.c01.kd1.dto.request.BatalDebitRequest;
 import apap.tk.c01.kd1.dto.request.BekukanAnggotaInternalRequest;
+import apap.tk.c01.kd1.dto.request.DebitSukarelaRequest;
 import apap.tk.c01.kd1.dto.response.BaseResponse;
+import apap.tk.c01.kd1.dto.response.DebitSukarelaResponse;
 import apap.tk.c01.kd1.dto.response.InternalAnggotaResponse;
+import apap.tk.c01.kd1.dto.response.PenarikanResponse;
 import apap.tk.c01.kd1.dto.response.RingkasanSimpananResponse;
+import apap.tk.c01.kd1.dto.response.SaldoSukarelaResponse;
 import apap.tk.c01.kd1.model.Anggota;
 import apap.tk.c01.kd1.service.AnggotaService;
+import apap.tk.c01.kd1.service.PenarikanService;
 import apap.tk.c01.kd1.service.SimpananService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,10 +27,16 @@ public class InternalController {
 
     private final AnggotaService anggotaService;
     private final SimpananService simpananService;
+    private final PenarikanService penarikanService;
 
-    public InternalController(AnggotaService anggotaService, SimpananService simpananService) {
+    public InternalController(
+            AnggotaService anggotaService,
+            SimpananService simpananService,
+            PenarikanService penarikanService
+    ) {
         this.anggotaService = anggotaService;
         this.simpananService = simpananService;
+        this.penarikanService = penarikanService;
     }
 
     @GetMapping("/anggota")
@@ -65,5 +79,32 @@ public class InternalController {
     ) {
         Anggota anggota = anggotaService.bekukanAnggotaInternal(id, request);
         return ResponseEntity.ok(BaseResponse.success(anggota, "Status anggota berhasil diproses"));
+    }
+
+    @GetMapping("/anggota/{id}/saldo-sukarela")
+    public ResponseEntity<BaseResponse<SaldoSukarelaResponse>> getInternalSaldoSukarela(
+            @PathVariable("id") String id
+    ) {
+        SaldoSukarelaResponse response = penarikanService.getSaldoSukarela(id);
+        return ResponseEntity.ok(BaseResponse.success(response, "Berhasil mengambil saldo sukarela anggota"));
+    }
+
+    @PostMapping("/anggota/{id}/debit-sukarela")
+    public ResponseEntity<BaseResponse<DebitSukarelaResponse>> debitSukarelaInternal(
+            @PathVariable("id") String id,
+            @Valid @RequestBody DebitSukarelaRequest request
+    ) {
+        DebitSukarelaResponse response = penarikanService.debitSukarelaInternal(id, request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(BaseResponse.created(response, "Debit simpanan sukarela berhasil"));
+    }
+
+    @PostMapping("/penarikan/{id}/batal")
+    public ResponseEntity<BaseResponse<PenarikanResponse>> batalDebitInternal(
+            @PathVariable("id") String id,
+            @RequestBody(required = false) BatalDebitRequest request
+    ) {
+        PenarikanResponse response = penarikanService.batalDebitInternal(id, request);
+        return ResponseEntity.ok(BaseResponse.success(response, "Pembatalan debit simpanan berhasil"));
     }
 }

@@ -41,5 +41,8 @@ public interface SimpananRepository extends JpaRepository<Simpanan, String>, Jpa
 
     @Query("SELECT COALESCE(SUM(s.nominal), 0) FROM Simpanan s WHERE s.status = 'AKTIF' AND s.tanggalSetor BETWEEN :startDate AND :endDate")
     Long sumNominalByTanggalSetorBetween(@Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
+
+    @Query("SELECT COALESCE(SUM(s.nominal), 0) FROM Simpanan s WHERE s.status = 'AKTIF' AND s.anggota.id = :anggotaId AND s.tanggalSetor <= :cutoff")
+    Long sumSimpananAktifByAnggotaIdUntilCutoff(@Param("anggotaId") String anggotaId, @Param("cutoff") LocalDate cutoff);
 }
 

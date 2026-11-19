@@ -12,6 +12,7 @@ import apap.tk.c01.kd1.model.Anggota;
 import apap.tk.c01.kd1.model.RiwayatStatusAnggota;
 import apap.tk.c01.kd1.model.Simpanan;
 import apap.tk.c01.kd1.repository.AnggotaRepository;
+import apap.tk.c01.kd1.repository.PenarikanSimpananRepository;
 import apap.tk.c01.kd1.repository.RiwayatStatusAnggotaRepository;
 import apap.tk.c01.kd1.repository.SimpananRepository;
 import apap.tk.c01.kd1.service.SimpananService;
@@ -36,15 +37,18 @@ public class SimpananServiceImpl implements SimpananService {
     private final SimpananRepository simpananRepository;
     private final AnggotaRepository anggotaRepository;
     private final RiwayatStatusAnggotaRepository riwayatStatusAnggotaRepository;
+    private final PenarikanSimpananRepository penarikanSimpananRepository;
 
     public SimpananServiceImpl(
             SimpananRepository simpananRepository,
             AnggotaRepository anggotaRepository,
-            RiwayatStatusAnggotaRepository riwayatStatusAnggotaRepository
+            RiwayatStatusAnggotaRepository riwayatStatusAnggotaRepository,
+            PenarikanSimpananRepository penarikanSimpananRepository
     ) {
         this.simpananRepository = simpananRepository;
         this.anggotaRepository = anggotaRepository;
         this.riwayatStatusAnggotaRepository = riwayatStatusAnggotaRepository;
+        this.penarikanSimpananRepository = penarikanSimpananRepository;
     }
 
     @Override
@@ -288,7 +292,10 @@ public class SimpananServiceImpl implements SimpananService {
     @Transactional(readOnly = true)
     public long getSaldoSukarela(String anggotaId) {
         Long totalSukarelaAktif = simpananRepository.sumSimpananByAnggotaIdAndJenis(anggotaId, "SUKARELA");
-        return totalSukarelaAktif != null ? totalSukarelaAktif : 0L;
+        Long totalPenarikanBerhasil = penarikanSimpananRepository.sumPenarikanBerhasilByAnggotaId(anggotaId);
+        long ts = totalSukarelaAktif != null ? totalSukarelaAktif : 0L;
+        long tp = totalPenarikanBerhasil != null ? totalPenarikanBerhasil : 0L;
+        return Math.max(0L, ts - tp);
     }
 
     @Override

@@ -8,8 +8,10 @@ import apap.tk.c01.kd1.dto.request.UpdateStatusAnggotaRequest;
 import apap.tk.c01.kd1.dto.request.VerifikasiAnggotaRequest;
 import apap.tk.c01.kd1.dto.response.BaseResponse;
 import apap.tk.c01.kd1.dto.response.DetailAnggotaResponse;
+import apap.tk.c01.kd1.dto.response.SaldoSukarelaResponse;
 import apap.tk.c01.kd1.model.Anggota;
 import apap.tk.c01.kd1.service.AnggotaService;
+import apap.tk.c01.kd1.service.PenarikanService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,9 +27,11 @@ import java.util.List;
 public class AnggotaController {
 
     private final AnggotaService anggotaService;
+    private final PenarikanService penarikanService;
 
-    public AnggotaController(AnggotaService anggotaService) {
+    public AnggotaController(AnggotaService anggotaService, PenarikanService penarikanService) {
         this.anggotaService = anggotaService;
+        this.penarikanService = penarikanService;
     }
 
     @GetMapping
@@ -109,6 +113,16 @@ public class AnggotaController {
                 ? "Status anggota berhasil dibekukan"
                 : "Anggota berhasil diaktifkan kembali";
         return ResponseEntity.ok(BaseResponse.success(updated, actionMsg));
+    }
+
+    @GetMapping("/{id}/saldo-sukarela")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PENGURUS') or (hasRole('ANGGOTA') and #jwt.claims['anggotaId'] == #id)")
+    public ResponseEntity<BaseResponse<SaldoSukarelaResponse>> getSaldoSukarela(
+            @PathVariable("id") String id,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        SaldoSukarelaResponse response = penarikanService.getSaldoSukarela(id);
+        return ResponseEntity.ok(BaseResponse.success(response, "Berhasil mengambil saldo simpanan sukarela"));
     }
 }
 

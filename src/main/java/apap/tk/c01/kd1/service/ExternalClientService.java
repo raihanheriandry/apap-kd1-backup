@@ -16,4 +16,6 @@ public interface ExternalClientService {
     void notifyBekukanPlafon(String anggotaId, String alasan);
 
     void notifyTutupPlafon(String anggotaId);
+
+    java.util.Map<String, Long> getKontribusiTransaksi(int tahun, java.util.List<String> anggotaIds);
 }

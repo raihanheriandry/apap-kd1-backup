@@ -18,6 +18,9 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -330,6 +333,98 @@ public class ExternalClientServiceImpl implements ExternalClientService {
             log.info("Berhasil notifikasi tutup plafon KD5 untuk anggota {}", anggotaId);
         } catch (Exception e) {
             log.warn("Panggilan ke KD5 tutup-plafon gagal untuk anggota {}: {}", anggotaId, e.getMessage());
+        }
+    }
+
+    @Override
+    public Map<String, Long> getKontribusiTransaksi(int tahun, List<String> anggotaIds) {
+        if (anggotaIds == null || anggotaIds.isEmpty()) {
+            return new HashMap<>();
+        }
+
+        Map<String, Long> kd2Data = fetchKontribusiFromService("KD2", kd2BaseUrl, tahun, anggotaIds);
+        Map<String, Long> kd3Data = fetchKontribusiFromService("KD3", kd3BaseUrl, tahun, anggotaIds);
+        Map<String, Long> kd5Data = fetchKontribusiFromService("KD5", kd5BaseUrl, tahun, anggotaIds);
+
+        Map<String, Long> combined = new HashMap<>();
+        for (String id : anggotaIds) {
+            long total = kd2Data.getOrDefault(id, 0L)
+                    + kd3Data.getOrDefault(id, 0L)
+                    + kd5Data.getOrDefault(id, 0L);
+            combined.put(id, total);
+        }
+        return combined;
+    }
+
+    private Map<String, Long> fetchKontribusiFromService(String serviceName, String baseUrl, int tahun, List<String> anggotaIds) {
+        String url = baseUrl + "/api/internal/kontribusi";
+        Map<String, Object> payload = Map.of(
+                "tahun", tahun,
+                "anggotaIds", anggotaIds
+        );
+
+        try {
+            String responseBody = restClient.post()
+                    .uri(url)
+                    .header("X-API-KEY", internalApiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .body(String.class);
+
+            Map<String, Long> result = new HashMap<>();
+            if (responseBody == null || responseBody.isBlank()) {
+                return result;
+            }
+
+            JsonNode root = objectMapper.readTree(responseBody);
+            JsonNode dataNode = root.has("data") ? root.get("data") : root;
+
+            if (dataNode != null && dataNode.isObject()) {
+                Iterator<String> fieldNames = dataNode.fieldNames();
+                while (fieldNames.hasNext()) {
+                    String id = fieldNames.next();
+                    JsonNode val = dataNode.get(id);
+                    long nominal = 0L;
+                    if (val.isNumber()) {
+                        nominal = val.asLong();
+                    } else if (val.isObject()) {
+                        if (val.has("nominal")) nominal = val.get("nominal").asLong();
+                        else if (val.has("total")) nominal = val.get("total").asLong();
+                        else if (val.has("totalTransaksi")) nominal = val.get("totalTransaksi").asLong();
+                        else if (val.has("kontribusi")) nominal = val.get("kontribusi").asLong();
+                    }
+                    result.put(id, nominal);
+                }
+            } else if (dataNode != null && dataNode.isArray()) {
+                for (JsonNode item : dataNode) {
+                    String id = null;
+                    if (item.has("anggotaId")) id = item.get("anggotaId").asText();
+                    else if (item.has("id")) id = item.get("id").asText();
+
+                    if (id != null) {
+                        long nominal = 0L;
+                        if (item.has("nominal")) nominal = item.get("nominal").asLong();
+                        else if (item.has("total")) nominal = item.get("total").asLong();
+                        else if (item.has("totalTransaksi")) nominal = item.get("totalTransaksi").asLong();
+                        else if (item.has("kontribusi")) nominal = item.get("kontribusi").asLong();
+                        result.put(id, nominal);
+                    }
+                }
+            }
+            return result;
+        } catch (ResourceAccessException | HttpServerErrorException e) {
+            log.error("Gagal menghubungi service {} pada {}: {}", serviceName, url, e.getMessage());
+            throw new ServiceUnavailableException("Service " + serviceName + " tidak dapat dihubungi untuk kontribusi transaksi");
+        } catch (HttpClientErrorException e) {
+            log.error("Client error saat memanggil service {} pada {}: {} - {}", serviceName, url, e.getStatusCode(), e.getResponseBodyAsString());
+            throw new ServiceUnavailableException("Service " + serviceName + " merespons error saat mengambil kontribusi transaksi");
+        } catch (ServiceUnavailableException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("Error parsing response kontribusi dari {}: {}", serviceName, e.getMessage());
+            throw new ServiceUnavailableException("Service " + serviceName + " tidak dapat dihubungi atau data tidak valid");
         }
     }
 }
