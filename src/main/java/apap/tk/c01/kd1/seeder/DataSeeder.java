@@ -342,6 +342,16 @@ public class DataSeeder implements CommandLineRunner {
                 .anggotaId("ANG0002")
                 .isAktif(true)
                 .build());
+
+        akunRepository.save(Akun.builder()
+                .id("AKN0007")
+                .username("anggota3")
+                .password(passwordEncoder.encode("anggota123"))
+                .nama("Rian Anggota Aktif")
+                .role(Role.ANGGOTA)
+                .anggotaId("ANG0007")
+                .isAktif(true)
+                .build());
     }
 }
 

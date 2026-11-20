@@ -9,6 +9,8 @@ public interface RiwayatStatusService {
 
     List<RiwayatStatusAnggota> getAllRiwayat(String search, String statusBaru, LocalDate startDate, LocalDate endDate);
 
+    List<RiwayatStatusAnggota> getAllRiwayat(String search, String statusBaru, LocalDate startDate, LocalDate endDate, String anggotaIdFilter);
+
     RiwayatStatusAnggota getRiwayatById(String id);
 }
 

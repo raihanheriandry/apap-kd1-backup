@@ -1,0 +1,307 @@
+package apap.tk.c01.kd1.service;
+
+import apap.tk.c01.kd1.dto.request.*;
+import apap.tk.c01.kd1.dto.response.DetailAnggotaResponse;
+import apap.tk.c01.kd1.dto.response.InternalAnggotaResponse;
+import apap.tk.c01.kd1.dto.response.Kd2RingkasanAnggotaResponse;
+import apap.tk.c01.kd1.dto.response.Kd5RingkasanAnggotaResponse;
+import apap.tk.c01.kd1.exception.BadRequestException;
+import apap.tk.c01.kd1.exception.ConflictException;
+import apap.tk.c01.kd1.exception.ResourceNotFoundException;
+import apap.tk.c01.kd1.model.Akun;
+import apap.tk.c01.kd1.model.Anggota;
+import apap.tk.c01.kd1.model.RiwayatStatusAnggota;
+import apap.tk.c01.kd1.repository.AkunRepository;
+import apap.tk.c01.kd1.repository.AnggotaRepository;
+import apap.tk.c01.kd1.repository.RiwayatStatusAnggotaRepository;
+import apap.tk.c01.kd1.repository.SimpananRepository;
+import apap.tk.c01.kd1.service.impl.AnggotaServiceImpl;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+
+import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+public class AnggotaServiceTest {
+
+    @Mock
+    private AnggotaRepository anggotaRepository;
+
+    @Mock
+    private SimpananRepository simpananRepository;
+
+    @Mock
+    private RiwayatStatusAnggotaRepository riwayatStatusAnggotaRepository;
+
+    @Mock
+    private AkunRepository akunRepository;
+
+    @Mock
+    private ExternalClientService externalClientService;
+
+    @InjectMocks
+    private AnggotaServiceImpl anggotaService;
+
+    private Anggota anggotaVerif;
+    private Anggota anggotaAktif;
+
+    @BeforeEach
+    void setUp() {
+        anggotaVerif = Anggota.builder()
+                .id("ANG0001")
+                .nomorAnggota("KOP-2026-0001")
+                .nama("Budi Calon")
+                .nik("1234567890123456")
+                .email("budi@mail.com")
+                .telepon("081234567890")
+                .alamat("Jl. Desa")
+                .statusKeanggotaan("MENUNGGU_VERIFIKASI")
+                .build();
+
+        anggotaAktif = Anggota.builder()
+                .id("ANG0002")
+                .nomorAnggota("KOP-2026-0002")
+                .nama("Siti Aktif")
+                .nik("6543210987654321")
+                .email("siti@mail.com")
+                .telepon("081298765432")
+                .alamat("Jl. Mawar")
+                .statusKeanggotaan("AKTIF")
+                .tanggalAktivasi(LocalDateTime.now().minusMonths(2))
+                .build();
+    }
+
+    @Test
+    @DisplayName("getAllAnggota: Berhasil mengambil seluruh anggota")
+    void testGetAllAnggota() {
+        when(anggotaRepository.findAll(any(Specification.class), any(Sort.class)))
+                .thenReturn(List.of(anggotaVerif, anggotaAktif));
+
+        List<Anggota> result = anggotaService.getAllAnggota("budi", "ALL");
+        assertNotNull(result);
+        assertEquals(2, result.size());
+    }
+
+    @Test
+    @DisplayName("getAnggotaById: Berhasil mengembalikan DetailAnggotaResponse")
+    void testGetAnggotaById() {
+        when(anggotaRepository.findById("ANG0001")).thenReturn(Optional.of(anggotaVerif));
+        when(simpananRepository.findByAnggota_IdOrderByTanggalSetorDesc("ANG0001"))
+                .thenReturn(Collections.emptyList());
+        when(riwayatStatusAnggotaRepository.findByAnggota_IdOrderByTanggalPerubahanDesc("ANG0001"))
+                .thenReturn(Collections.emptyList());
+
+        DetailAnggotaResponse detail = anggotaService.getAnggotaById("ANG0001");
+        assertNotNull(detail);
+        assertEquals("ANG0001", detail.getId());
+        assertEquals("Budi Calon", detail.getNama());
+    }
+
+    @Test
+    @DisplayName("createAnggota: Berhasil mendaftarkan calon anggota baru")
+    void testCreateAnggota_Success() {
+        CreateAnggotaRequest req = new CreateAnggotaRequest();
+        req.setNama("Rudi Baru");
+        req.setNik("9876543210987654");
+        req.setEmail("rudi@mail.com");
+        req.setTelepon("081122334455");
+        req.setAlamat("Desa Baru");
+
+        when(anggotaRepository.existsByNikAndStatusKeanggotaanNot(anyString(), eq("DITOLAK"))).thenReturn(false);
+        when(anggotaRepository.existsByEmailAndStatusKeanggotaanNot(anyString(), eq("DITOLAK"))).thenReturn(false);
+        when(anggotaRepository.findLatestAnggotaIds()).thenReturn(List.of("ANG0010"));
+        when(anggotaRepository.findNomorAnggotaByTahun(anyInt())).thenReturn(List.of("KOP-2026-0010"));
+        when(anggotaRepository.save(any(Anggota.class))).thenAnswer(i -> i.getArgument(0));
+
+        Anggota created = anggotaService.createAnggota(req);
+        assertNotNull(created);
+        assertEquals("ANG0011", created.getId());
+        assertEquals("MENUNGGU_VERIFIKASI", created.getStatusKeanggotaan());
+        verify(riwayatStatusAnggotaRepository, times(1)).save(any());
+    }
+
+    @Test
+    @DisplayName("createAnggota: Gagal jika NIK atau Email duplikat")
+    void testCreateAnggota_DuplicateNikOrEmail() {
+        CreateAnggotaRequest req = new CreateAnggotaRequest();
+        req.setNama("Rudi Baru");
+        req.setNik("1234567890123456");
+        req.setEmail("budi@mail.com");
+        req.setTelepon("081122334455");
+
+        when(anggotaRepository.existsByNikAndStatusKeanggotaanNot("1234567890123456", "DITOLAK")).thenReturn(true);
+        assertThrows(BadRequestException.class, () -> anggotaService.createAnggota(req));
+
+        when(anggotaRepository.existsByNikAndStatusKeanggotaanNot("1234567890123456", "DITOLAK")).thenReturn(false);
+        when(anggotaRepository.existsByEmailAndStatusKeanggotaanNot("budi@mail.com", "DITOLAK")).thenReturn(true);
+        assertThrows(BadRequestException.class, () -> anggotaService.createAnggota(req));
+    }
+
+    @Test
+    @DisplayName("updateAnggota: Berhasil mengubah data profil anggota")
+    void testUpdateAnggota_Success() {
+        when(anggotaRepository.findById("ANG0002")).thenReturn(Optional.of(anggotaAktif));
+        when(anggotaRepository.existsByEmailAndStatusKeanggotaanNotAndIdNot(anyString(), eq("DITOLAK"), eq("ANG0002"))).thenReturn(false);
+        when(anggotaRepository.save(any(Anggota.class))).thenAnswer(i -> i.getArgument(0));
+
+        UpdateAnggotaRequest req = new UpdateAnggotaRequest();
+        req.setNama("Siti Update");
+        req.setEmail("siti.baru@mail.com");
+        req.setTelepon("081298765432");
+        req.setAlamat("Jl. Baru 2");
+
+        Anggota updated = anggotaService.updateAnggota("ANG0002", req);
+        assertEquals("Siti Update", updated.getNama());
+        assertEquals("siti.baru@mail.com", updated.getEmail());
+    }
+
+    @Test
+    @DisplayName("verifikasiAnggota: Berhasil verifikasi status ke MENUNGGU_SETORAN_POKOK")
+    void testVerifikasiAnggota_Success() {
+        when(anggotaRepository.findById("ANG0001")).thenReturn(Optional.of(anggotaVerif));
+        when(anggotaRepository.save(any(Anggota.class))).thenAnswer(i -> i.getArgument(0));
+
+        VerifikasiAnggotaRequest req = new VerifikasiAnggotaRequest();
+        req.setAction("VERIFIKASI");
+        req.setAlasan("Berkas lengkap");
+
+        Anggota res = anggotaService.verifikasiAnggota("ANG0001", req);
+        assertEquals("MENUNGGU_SETORAN_POKOK", res.getStatusKeanggotaan());
+        verify(riwayatStatusAnggotaRepository, times(1)).save(any(RiwayatStatusAnggota.class));
+    }
+
+    @Test
+    @DisplayName("tolakAnggota: Berhasil tolak calon anggota dan nonaktifkan akun jika ada")
+    void testTolakAnggota_Success() {
+        when(anggotaRepository.findById("ANG0001")).thenReturn(Optional.of(anggotaVerif));
+        when(anggotaRepository.save(any(Anggota.class))).thenAnswer(i -> i.getArgument(0));
+        when(akunRepository.findByAnggotaId("ANG0001")).thenReturn(Optional.empty());
+
+        TolakAnggotaRequest req = new TolakAnggotaRequest();
+        req.setAlasan("KTP buram");
+
+        Anggota res = anggotaService.tolakAnggota("ANG0001", req);
+        assertEquals("DITOLAK", res.getStatusKeanggotaan());
+    }
+
+    @Test
+    @DisplayName("updateStatusKeanggotaan: Membekukan dan mengaktifkan anggota")
+    void testUpdateStatusAnggota() {
+        when(anggotaRepository.findById("ANG0002")).thenReturn(Optional.of(anggotaAktif));
+        when(anggotaRepository.save(any(Anggota.class))).thenAnswer(i -> i.getArgument(0));
+
+        // Bekukan
+        UpdateStatusAnggotaRequest reqBekukan = new UpdateStatusAnggotaRequest();
+        reqBekukan.setStatus("DIBEKUKAN");
+        reqBekukan.setAlasan("Pelanggaran aturan");
+
+        Anggota dibekukan = anggotaService.updateStatusKeanggotaan("ANG0002", reqBekukan);
+        assertEquals("DIBEKUKAN", dibekukan.getStatusKeanggotaan());
+        verify(externalClientService, times(1)).notifyBekukanPlafon(eq("ANG0002"), anyString());
+
+        // Aktifkan kembali
+        when(simpananRepository.existsByAnggota_IdAndJenisSimpananAndStatus("ANG0002", "POKOK", "AKTIF")).thenReturn(true);
+        UpdateStatusAnggotaRequest reqAktif = new UpdateStatusAnggotaRequest();
+        reqAktif.setStatus("AKTIF");
+        reqAktif.setAlasan("Masalah selesai");
+
+        Anggota diaktifkan = anggotaService.updateStatusKeanggotaan("ANG0002", reqAktif);
+        assertEquals("AKTIF", diaktifkan.getStatusKeanggotaan());
+    }
+
+    @Test
+    @DisplayName("keluarAnggota: Ditolak ConflictException 409 jika memiliki pinjaman di KD2 atau tagihan di KD5")
+    void testKeluarAnggota_HasObligations() {
+        when(anggotaRepository.findById("ANG0002")).thenReturn(Optional.of(anggotaAktif));
+
+        Kd2RingkasanAnggotaResponse kd2WithLoan = Kd2RingkasanAnggotaResponse.builder()
+                .jumlahPinjamanBerjalan(1L)
+                .build();
+        when(externalClientService.getKd2RingkasanAnggota("ANG0002")).thenReturn(kd2WithLoan);
+        when(externalClientService.getKd5RingkasanAnggota("ANG0002")).thenReturn(null);
+
+        KeluarAnggotaRequest req = new KeluarAnggotaRequest();
+        req.setAlasan("Pindah domisili");
+
+        assertThrows(ConflictException.class, () -> anggotaService.keluarAnggota("ANG0002", req));
+    }
+
+    @Test
+    @DisplayName("keluarAnggota: Berhasil jika bebas kewajiban, menonaktifkan akun dan menutup plafon di KD2/KD5")
+    void testKeluarAnggota_Success() {
+        when(anggotaRepository.findById("ANG0002")).thenReturn(Optional.of(anggotaAktif));
+        when(anggotaRepository.save(any(Anggota.class))).thenAnswer(i -> i.getArgument(0));
+
+        Kd2RingkasanAnggotaResponse kd2Clean = Kd2RingkasanAnggotaResponse.builder()
+                .jumlahPinjamanBerjalan(0L)
+                .jumlahPengajuanDiajukan(0L)
+                .build();
+        Kd5RingkasanAnggotaResponse kd5Clean = Kd5RingkasanAnggotaResponse.builder()
+                .jumlahTagihanTerbuka(0L)
+                .totalSisaTagihan(0.0)
+                .jumlahTagihanJatuhTempo(0L)
+                .totalKlaimBelumDitagih(0.0)
+                .build();
+
+        when(externalClientService.getKd2RingkasanAnggota("ANG0002")).thenReturn(kd2Clean);
+        when(externalClientService.getKd5RingkasanAnggota("ANG0002")).thenReturn(kd5Clean);
+
+        Akun akunAnggota = Akun.builder().id("AKN0005").isAktif(true).build();
+        when(akunRepository.findByAnggotaId("ANG0002")).thenReturn(Optional.of(akunAnggota));
+
+        KeluarAnggotaRequest req = new KeluarAnggotaRequest();
+        req.setAlasan("Pindah domisili luar kota");
+
+        Anggota res = anggotaService.keluarAnggota("ANG0002", req);
+        assertEquals("KELUAR", res.getStatusKeanggotaan());
+        assertFalse(akunAnggota.getIsAktif());
+
+        verify(externalClientService, times(1)).notifyTutupPlafon("ANG0002");
+    }
+
+    @Test
+    @DisplayName("Internal endpoints: getInternalAnggota, getInternalAnggotaById, getInternalAnggotaBatch, bekukanAnggotaInternal")
+    void testInternalEndpoints() {
+        when(anggotaRepository.findAll(any(Specification.class), any(Sort.class)))
+                .thenReturn(List.of(anggotaAktif));
+
+        List<InternalAnggotaResponse> activeList = anggotaService.getInternalAnggota(true, null);
+        assertEquals(1, activeList.size());
+
+        when(anggotaRepository.findById("ANG0002")).thenReturn(Optional.of(anggotaAktif));
+        InternalAnggotaResponse single = anggotaService.getInternalAnggotaById("ANG0002");
+        assertEquals("ANG0002", single.getId());
+
+        when(anggotaRepository.findAllById(List.of("ANG0002"))).thenReturn(List.of(anggotaAktif));
+        BatchAnggotaRequest batchReq = new BatchAnggotaRequest();
+        batchReq.setIds(List.of("ANG0002"));
+        List<InternalAnggotaResponse> batchList = anggotaService.getInternalAnggotaBatch(batchReq);
+        assertEquals(1, batchList.size());
+
+        // Bekukan dari KD2
+        when(anggotaRepository.save(any(Anggota.class))).thenAnswer(i -> i.getArgument(0));
+        BekukanAnggotaInternalRequest bekukanReq = new BekukanAnggotaInternalRequest();
+        bekukanReq.setAlasan("Angsuran macet 3 bulan");
+        bekukanReq.setSumber("KD2");
+
+        Anggota bekuk = anggotaService.bekukanAnggotaInternal("ANG0002", bekukanReq);
+        assertEquals("DIBEKUKAN", bekuk.getStatusKeanggotaan());
+    }
+}

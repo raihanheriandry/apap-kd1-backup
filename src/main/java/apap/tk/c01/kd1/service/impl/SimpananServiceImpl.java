@@ -239,7 +239,7 @@ public class SimpananServiceImpl implements SimpananService {
             }
 
             if (simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriodeAndStatus(anggota.getId(), "WAJIB", request.getPeriode(), "AKTIF")) {
-                throw new BadRequestException("Simpanan wajib untuk periode " + request.getPeriode() + " sudah pernah tercatat untuk anggota ini");
+                throw new ConflictException("Simpanan wajib untuk periode " + request.getPeriode() + " sudah pernah tercatat untuk anggota ini");
             }
 
             String simpananId = generateNextSimpananId();

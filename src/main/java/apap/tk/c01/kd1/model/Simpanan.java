@@ -39,7 +39,7 @@ public class Simpanan {
     private String periode;
 
     @Builder.Default
-    @Column(name = "status", length = 20, nullable = false)
+    @Column(name = "status", length = 20, nullable = false, columnDefinition = "VARCHAR(20) DEFAULT 'AKTIF'")
     private String status = "AKTIF";
 
     @Column(name = "keterangan", columnDefinition = "TEXT")

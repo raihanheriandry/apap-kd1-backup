@@ -1,0 +1,394 @@
+package apap.tk.c01.kd1.service;
+
+import apap.tk.c01.kd1.dto.request.BatalSimpananRequest;
+import apap.tk.c01.kd1.dto.request.CreateSimpananPokokRequest;
+import apap.tk.c01.kd1.dto.request.CreateSimpananRequest;
+import apap.tk.c01.kd1.dto.request.UpdateSimpananRequest;
+import apap.tk.c01.kd1.dto.response.RingkasanSimpananResponse;
+import apap.tk.c01.kd1.exception.BadRequestException;
+import apap.tk.c01.kd1.exception.ConflictException;
+import apap.tk.c01.kd1.exception.ResourceNotFoundException;
+import apap.tk.c01.kd1.model.Anggota;
+import apap.tk.c01.kd1.model.Simpanan;
+import apap.tk.c01.kd1.repository.AnggotaRepository;
+import apap.tk.c01.kd1.repository.PenarikanSimpananRepository;
+import apap.tk.c01.kd1.repository.RiwayatStatusAnggotaRepository;
+import apap.tk.c01.kd1.repository.SimpananRepository;
+import apap.tk.c01.kd1.service.impl.SimpananServiceImpl;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+public class SimpananServiceTest {
+
+    @Mock
+    private SimpananRepository simpananRepository;
+
+    @Mock
+    private AnggotaRepository anggotaRepository;
+
+    @Mock
+    private RiwayatStatusAnggotaRepository riwayatStatusAnggotaRepository;
+
+    @Mock
+    private PenarikanSimpananRepository penarikanSimpananRepository;
+
+    @InjectMocks
+    private SimpananServiceImpl simpananService;
+
+    private Anggota anggotaAktif;
+    private Anggota anggotaMenungguPokok;
+    private Simpanan simpananPokok;
+    private Simpanan simpananWajib;
+    private Simpanan simpananSukarela;
+
+    @BeforeEach
+    void setUp() {
+        anggotaAktif = Anggota.builder()
+                .id("ANG0001")
+                .nomorAnggota("AGT001")
+                .nama("Budi Santoso")
+                .statusKeanggotaan("AKTIF")
+                .tanggalAktivasi(LocalDateTime.of(2026, 1, 15, 10, 0))
+                .build();
+
+        anggotaMenungguPokok = Anggota.builder()
+                .id("ANG0002")
+                .nomorAnggota("AGT002")
+                .nama("Siti Rahma")
+                .statusKeanggotaan("MENUNGGU_SETORAN_POKOK")
+                .build();
+
+        simpananPokok = Simpanan.builder()
+                .id("SMP0001")
+                .anggota(anggotaAktif)
+                .jenisSimpanan("POKOK")
+                .nominal(100000L)
+                .tanggalSetor(LocalDate.of(2026, 1, 15))
+                .status("AKTIF")
+                .build();
+
+        simpananWajib = Simpanan.builder()
+                .id("SMP0002")
+                .anggota(anggotaAktif)
+                .jenisSimpanan("WAJIB")
+                .nominal(50000L)
+                .periode("2026-02")
+                .tanggalSetor(LocalDate.of(2026, 2, 10))
+                .status("AKTIF")
+                .build();
+
+        simpananSukarela = Simpanan.builder()
+                .id("SMP0003")
+                .anggota(anggotaAktif)
+                .jenisSimpanan("SUKARELA")
+                .nominal(200000L)
+                .tanggalSetor(LocalDate.of(2026, 3, 10))
+                .status("AKTIF")
+                .build();
+    }
+
+    @Test
+    @DisplayName("getAllSimpanan: Berhasil mengambil seluruh simpanan dengan filter")
+    void testGetAllSimpanan() {
+        when(simpananRepository.findAll(any(Specification.class), any(Sort.class)))
+                .thenReturn(List.of(simpananPokok, simpananWajib));
+
+        List<Simpanan> list1 = simpananService.getAllSimpanan("budi", "POKOK", "2026-01", 50000L, 200000L);
+        List<Simpanan> list2 = simpananService.getAllSimpanan("budi", "ALL", "ALL", "AKTIF", 50000L, 200000L, "ANG0001");
+
+        assertNotNull(list1);
+        assertNotNull(list2);
+        assertEquals(2, list1.size());
+    }
+
+    @Test
+    @DisplayName("getSimpananById: Ditemukan dan tidak ditemukan")
+    void testGetSimpananById() {
+        when(simpananRepository.findById("SMP0001")).thenReturn(Optional.of(simpananPokok));
+        when(simpananRepository.findById("SMP9999")).thenReturn(Optional.empty());
+
+        assertNotNull(simpananService.getSimpananById("SMP0001"));
+        assertThrows(ResourceNotFoundException.class, () -> simpananService.getSimpananById("SMP9999"));
+    }
+
+    @Test
+    @DisplayName("createSimpananPokok: Berhasil mencatat simpanan pokok dan mengaktifkan anggota")
+    void testCreateSimpananPokok_Success() {
+        CreateSimpananPokokRequest req = new CreateSimpananPokokRequest();
+        req.setAnggotaId("ANG0002");
+        req.setNominal(100000L);
+        req.setTanggalSetor(LocalDate.now());
+
+        when(anggotaRepository.findById("ANG0002")).thenReturn(Optional.of(anggotaMenungguPokok));
+        when(simpananRepository.findLatestSimpananIds()).thenReturn(List.of("SMP0005"));
+        when(simpananRepository.save(any(Simpanan.class))).thenAnswer(i -> i.getArgument(0));
+
+        Simpanan result = simpananService.createSimpananPokok(req);
+
+        assertNotNull(result);
+        assertEquals("SMP0006", result.getId());
+        assertEquals("AKTIF", anggotaMenungguPokok.getStatusKeanggotaan());
+        assertNotNull(anggotaMenungguPokok.getTanggalAktivasi());
+        verify(riwayatStatusAnggotaRepository, times(1)).save(any());
+    }
+
+    @Test
+    @DisplayName("createSimpananPokok: Validasi gagal jika status bukan MENUNGGU_SETORAN_POKOK")
+    void testCreateSimpananPokok_InvalidStatus() {
+        CreateSimpananPokokRequest req = new CreateSimpananPokokRequest();
+        req.setAnggotaId("ANG0001");
+        req.setNominal(100000L);
+        req.setTanggalSetor(LocalDate.now());
+
+        when(anggotaRepository.findById("ANG0001")).thenReturn(Optional.of(anggotaAktif));
+
+        assertThrows(BadRequestException.class, () -> simpananService.createSimpananPokok(req));
+    }
+
+    @Test
+    @DisplayName("createSimpananPokok: Validasi gagal jika tanggal di masa depan atau nominal < 100rb")
+    void testCreateSimpananPokok_InvalidNominalOrDate() {
+        CreateSimpananPokokRequest reqDate = new CreateSimpananPokokRequest();
+        reqDate.setAnggotaId("ANG0002");
+        reqDate.setNominal(100000L);
+        reqDate.setTanggalSetor(LocalDate.now().plusDays(2));
+
+        when(anggotaRepository.findById("ANG0002")).thenReturn(Optional.of(anggotaMenungguPokok));
+        assertThrows(BadRequestException.class, () -> simpananService.createSimpananPokok(reqDate));
+
+        CreateSimpananPokokRequest reqNom = new CreateSimpananPokokRequest();
+        reqNom.setAnggotaId("ANG0002");
+        reqNom.setNominal(50000L);
+        reqNom.setTanggalSetor(LocalDate.now());
+        assertThrows(BadRequestException.class, () -> simpananService.createSimpananPokok(reqNom));
+    }
+
+    @Test
+    @DisplayName("createSimpanan: WAJIB sukses dan validasi periode")
+    void testCreateSimpanan_Wajib() {
+        when(anggotaRepository.findById("ANG0001")).thenReturn(Optional.of(anggotaAktif));
+
+        // Format periode salah
+        CreateSimpananRequest reqBad = new CreateSimpananRequest();
+        reqBad.setAnggotaId("ANG0001");
+        reqBad.setJenisSimpanan("WAJIB");
+        reqBad.setNominal(50000L);
+        reqBad.setTanggalSetor(LocalDate.now());
+        reqBad.setPeriode("2026/02");
+        assertThrows(BadRequestException.class, () -> simpananService.createSimpanan(reqBad));
+
+        // Periode sebelum aktivasi (aktivasi Jan 2026, request 2025-12)
+        reqBad.setPeriode("2025-12");
+        assertThrows(BadRequestException.class, () -> simpananService.createSimpanan(reqBad));
+
+        // Periode masa depan
+        String futureYm = YearMonth.now().plusMonths(3).toString();
+        reqBad.setPeriode(futureYm);
+        assertThrows(BadRequestException.class, () -> simpananService.createSimpanan(reqBad));
+
+        // Sukses
+        CreateSimpananRequest reqOk = new CreateSimpananRequest();
+        reqOk.setAnggotaId("ANG0001");
+        reqOk.setJenisSimpanan("WAJIB");
+        reqOk.setNominal(50000L);
+        reqOk.setTanggalSetor(LocalDate.now());
+        reqOk.setPeriode("2026-02");
+
+        when(simpananRepository.findLatestSimpananIds()).thenReturn(List.of("SMP0010"));
+        when(simpananRepository.save(any(Simpanan.class))).thenAnswer(i -> i.getArgument(0));
+
+        Simpanan result = simpananService.createSimpanan(reqOk);
+        assertNotNull(result);
+        assertEquals("SMP0011", result.getId());
+    }
+
+    @Test
+    @DisplayName("createSimpanan: SUKARELA ditolak jika menyertakan periode (PBI-BE-KD1-21)")
+    void testCreateSimpanan_SukarelaWithPeriodeRejected() {
+        when(anggotaRepository.findById("ANG0001")).thenReturn(Optional.of(anggotaAktif));
+
+        CreateSimpananRequest req = new CreateSimpananRequest();
+        req.setAnggotaId("ANG0001");
+        req.setJenisSimpanan("SUKARELA");
+        req.setNominal(100000L);
+        req.setTanggalSetor(LocalDate.now());
+        req.setPeriode("2026-02");
+
+        assertThrows(BadRequestException.class, () -> simpananService.createSimpanan(req));
+    }
+
+    @Test
+    @DisplayName("createSimpanan: SUKARELA sukses tanpa periode")
+    void testCreateSimpanan_SukarelaSuccess() {
+        when(anggotaRepository.findById("ANG0001")).thenReturn(Optional.of(anggotaAktif));
+        when(simpananRepository.findLatestSimpananIds()).thenReturn(List.of("SMP0020"));
+        when(simpananRepository.save(any(Simpanan.class))).thenAnswer(i -> i.getArgument(0));
+
+        CreateSimpananRequest req = new CreateSimpananRequest();
+        req.setAnggotaId("ANG0001");
+        req.setJenisSimpanan("SUKARELA");
+        req.setNominal(100000L);
+        req.setTanggalSetor(LocalDate.now());
+
+        Simpanan result = simpananService.createSimpanan(req);
+        assertNotNull(result);
+        assertEquals("SMP0021", result.getId());
+        assertEquals("SUKARELA", result.getJenisSimpanan());
+    }
+
+    @Test
+    @DisplayName("updateSimpanan: Validasi koreksi simpanan")
+    void testUpdateSimpanan() {
+        when(simpananRepository.findById("SMP0001")).thenReturn(Optional.of(simpananPokok));
+        when(simpananRepository.findById("SMP0003")).thenReturn(Optional.of(simpananSukarela));
+
+        UpdateSimpananRequest req = new UpdateSimpananRequest();
+        req.setNominal(150000L);
+        req.setKeterangan("Koreksi nominal");
+
+        // POKOK tidak boleh dikoreksi (throws ConflictException)
+        assertThrows(ConflictException.class, () -> simpananService.updateSimpanan("SMP0001", req));
+
+        // SUKARELA sukses jika saldo aman
+        when(simpananRepository.sumSimpananByAnggotaIdAndJenis("ANG0001", "SUKARELA")).thenReturn(200000L);
+        when(penarikanSimpananRepository.sumPenarikanBerhasilByAnggotaId("ANG0001")).thenReturn(50000L);
+        when(simpananRepository.save(any(Simpanan.class))).thenAnswer(i -> i.getArgument(0));
+
+        Simpanan updated = simpananService.updateSimpanan("SMP0003", req);
+        assertNotNull(updated);
+        assertEquals(150000L, updated.getNominal());
+
+        // Koreksi yang membuat saldo negatif melempar ConflictException
+        when(penarikanSimpananRepository.sumPenarikanBerhasilByAnggotaId("ANG0001")).thenReturn(190000L);
+        req.setNominal(10000L);
+        assertThrows(ConflictException.class, () -> simpananService.updateSimpanan("SMP0003", req));
+    }
+
+    @Test
+    @DisplayName("batalSimpanan: Soft delete dan validasi pembatalan simpanan")
+    void testBatalSimpanan() {
+        when(simpananRepository.findById("SMP0001")).thenReturn(Optional.of(simpananPokok));
+        when(simpananRepository.findById("SMP0002")).thenReturn(Optional.of(simpananWajib));
+        when(simpananRepository.findById("SMP0003")).thenReturn(Optional.of(simpananSukarela));
+
+        BatalSimpananRequest req = new BatalSimpananRequest();
+        req.setAlasan("Salah setor");
+
+        // POKOK tidak boleh dibatalkan (throws ConflictException)
+        assertThrows(ConflictException.class, () -> simpananService.batalSimpanan("SMP0001", req, "pengurus"));
+
+        // WAJIB sukses dibatalkan
+        when(simpananRepository.save(any(Simpanan.class))).thenAnswer(i -> i.getArgument(0));
+        Simpanan cancelledWajib = simpananService.batalSimpanan("SMP0002", req, "pengurus");
+        assertEquals("DIBATALKAN", cancelledWajib.getStatus());
+
+        // Simpanan yang sudah BATAL tidak boleh dibatalkan lagi
+        assertThrows(BadRequestException.class, () -> simpananService.batalSimpanan("SMP0002", req, "pengurus"));
+
+        // SUKARELA ditolak jika membuat saldo negatif
+        when(simpananRepository.sumSimpananByAnggotaIdAndJenis("ANG0001", "SUKARELA")).thenReturn(200000L);
+        when(penarikanSimpananRepository.sumPenarikanBerhasilByAnggotaId("ANG0001")).thenReturn(150000L);
+        assertThrows(ConflictException.class, () -> simpananService.batalSimpanan("SMP0003", req, "pengurus"));
+    }
+
+    @Test
+    @DisplayName("getRingkasanSimpanan & getSaldoSukarela")
+    void testRingkasanDanSaldo() {
+        when(anggotaRepository.findById("ANG0001")).thenReturn(Optional.of(anggotaAktif));
+        when(simpananRepository.sumSimpananByAnggotaIdAndJenis("ANG0001", "POKOK")).thenReturn(100000L);
+        when(simpananRepository.sumSimpananByAnggotaIdAndJenis("ANG0001", "WAJIB")).thenReturn(50000L);
+        when(simpananRepository.sumSimpananByAnggotaIdAndJenis("ANG0001", "SUKARELA")).thenReturn(200000L);
+        when(penarikanSimpananRepository.sumPenarikanBerhasilByAnggotaId("ANG0001")).thenReturn(30000L);
+
+        RingkasanSimpananResponse ringkasan = simpananService.getRingkasanSimpananByAnggotaId("ANG0001");
+        assertNotNull(ringkasan);
+        assertEquals(350000L, ringkasan.getTotal());
+
+        long saldo = simpananService.getSaldoSukarela("ANG0001");
+        assertEquals(170000L, saldo);
+    }
+
+    @Test
+    @DisplayName("updateSimpanan: WAJIB sukses update dan validasi gagal")
+    void testUpdateSimpanan_WajibDetails() {
+        when(simpananRepository.findById("SMP0002")).thenReturn(Optional.of(simpananWajib));
+        when(simpananRepository.save(any(Simpanan.class))).thenAnswer(i -> i.getArgument(0));
+
+        // Update sukses
+        UpdateSimpananRequest req = new UpdateSimpananRequest();
+        req.setNominal(50000L);
+        req.setKeterangan("Koreksi setor");
+        req.setTanggalSetor(LocalDate.now());
+
+        Simpanan updated = simpananService.updateSimpanan("SMP0002", req);
+        assertNotNull(updated);
+        assertEquals(50000L, updated.getNominal());
+
+        // Nominal < 20000 -> BadRequest
+        req.setNominal(10000L);
+        assertThrows(BadRequestException.class, () -> simpananService.updateSimpanan("SMP0002", req));
+
+        // Tanggal masa depan -> BadRequest
+        req.setNominal(50000L);
+        req.setTanggalSetor(LocalDate.now().plusDays(2));
+        assertThrows(BadRequestException.class, () -> simpananService.updateSimpanan("SMP0002", req));
+
+        // Format periode salah -> BadRequest
+        req.setTanggalSetor(LocalDate.now());
+        req.setPeriode("2026/01");
+        assertThrows(BadRequestException.class, () -> simpananService.updateSimpanan("SMP0002", req));
+
+        // Periode masa depan -> BadRequest
+        req.setPeriode("2099-01");
+        assertThrows(BadRequestException.class, () -> simpananService.updateSimpanan("SMP0002", req));
+
+        // Periode duplikat -> ConflictException
+        YearMonth past = YearMonth.now().minusMonths(1);
+        req.setPeriode(past.toString());
+        when(simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriodeAndStatus("ANG0001", "WAJIB", past.toString(), "AKTIF"))
+                .thenReturn(true);
+        assertThrows(ConflictException.class, () -> simpananService.updateSimpanan("SMP0002", req));
+    }
+
+    @Test
+    @DisplayName("updateSimpanan: SUKARELA validasi gagal")
+    void testUpdateSimpanan_SukarelaValidationFails() {
+        when(simpananRepository.findById("SMP0003")).thenReturn(Optional.of(simpananSukarela));
+
+        UpdateSimpananRequest req = new UpdateSimpananRequest();
+        // Periode diisi untuk sukarela -> BadRequest
+        req.setPeriode("2026-05");
+        assertThrows(BadRequestException.class, () -> simpananService.updateSimpanan("SMP0003", req));
+
+        // Tanggal masa depan -> BadRequest
+        req.setPeriode(null);
+        req.setTanggalSetor(LocalDate.now().plusDays(3));
+        assertThrows(BadRequestException.class, () -> simpananService.updateSimpanan("SMP0003", req));
+
+        // Nominal <= 0 -> BadRequest
+        req.setTanggalSetor(LocalDate.now());
+        req.setNominal(0L);
+        assertThrows(BadRequestException.class, () -> simpananService.updateSimpanan("SMP0003", req));
+    }
+}

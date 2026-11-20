@@ -22,7 +22,7 @@ public class CreatePenarikanRequest {
     @Min(value = 1, message = "Nominal penarikan harus lebih dari 0")
     private Long nominal;
 
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
+    @JsonFormat(pattern = "yyyy-MM-dd['T'][ ]HH:mm[:ss]")
     private LocalDateTime tanggal;
 
     private String keterangan;

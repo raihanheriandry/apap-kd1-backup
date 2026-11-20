@@ -31,6 +31,12 @@ public class RiwayatStatusServiceImpl implements RiwayatStatusService {
     @Override
     @Transactional(readOnly = true)
     public List<RiwayatStatusAnggota> getAllRiwayat(String search, String statusBaru, LocalDate startDate, LocalDate endDate) {
+        return getAllRiwayat(search, statusBaru, startDate, endDate, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<RiwayatStatusAnggota> getAllRiwayat(String search, String statusBaru, LocalDate startDate, LocalDate endDate, String anggotaIdFilter) {
         String cleanSearch = (search != null && !search.trim().isEmpty()) ? search.trim().toLowerCase() : null;
         String cleanStatus = (statusBaru != null && !statusBaru.trim().isEmpty() && !statusBaru.equalsIgnoreCase("ALL")) ? statusBaru.trim() : null;
 
@@ -39,6 +45,10 @@ public class RiwayatStatusServiceImpl implements RiwayatStatusService {
 
         Specification<RiwayatStatusAnggota> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
+
+            if (anggotaIdFilter != null && !anggotaIdFilter.isBlank()) {
+                predicates.add(cb.equal(root.get("anggota").get("id"), anggotaIdFilter.trim()));
+            }
 
             if (cleanStatus != null) {
                 predicates.add(cb.equal(root.get("statusBaru"), cleanStatus));
