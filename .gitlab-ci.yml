@@ -7,6 +7,10 @@ stages:
   - build
   - deploy
 
+default:
+  tags:
+    - aws-kd1
+
 variables:
   GRADLE_OPTS: "-Dorg.gradle.daemon=false"
   STORAGE_DRIVER: vfs
