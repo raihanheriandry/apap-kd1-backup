@@ -1,7 +1,3 @@
-# GitLab CI/CD Pipeline for SIKopDes KD1 Backend (Spring Boot)
-# PBI-BE-D1: CI/CD Service KD1 Keanggotaan BE + Database Setup
-# Mengikuti pola Buildah + Docker Hub + SSH Deploy (AWS Academy EC2)
-
 stages:
   - test
   - build
