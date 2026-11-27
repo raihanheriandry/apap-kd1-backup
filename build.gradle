@@ -57,14 +57,14 @@ tasks.named('test') {
 }
 
 jacoco {
-	toolVersion = "0.8.12"
+	toolVersion = "0.8.13"
 }
 
 jacocoTestReport {
 	dependsOn test
 	reports {
 		xml.required = true
-		csv.required = false
+		csv.required = true
 		html.required = true
 	}
 	afterEvaluate {

@@ -2,6 +2,7 @@ package apap.tk.c01.kd1.service;
 
 import apap.tk.c01.kd1.exception.ResourceNotFoundException;
 import apap.tk.c01.kd1.model.Anggota;
+import apap.tk.c01.kd1.model.PemeriksaanKepatuhan;
 import apap.tk.c01.kd1.model.RiwayatStatusAnggota;
 import apap.tk.c01.kd1.repository.RiwayatStatusAnggotaRepository;
 import apap.tk.c01.kd1.service.impl.RiwayatStatusServiceImpl;
@@ -87,6 +88,41 @@ public class RiwayatStatusServiceTest {
         RiwayatStatusAnggota result = riwayatStatusService.getRiwayatById("RST0001");
         assertNotNull(result);
         assertEquals("RST0001", result.getId());
+    }
+
+    @Test
+    @DisplayName("getRiwayatById: Menyertakan relasi PemeriksaanKepatuhan jika diubahOleh = SISTEM")
+    void testGetRiwayatById_SistemWithPemeriksaan() {
+        PemeriksaanKepatuhan pemeriksaan = PemeriksaanKepatuhan.builder()
+                .id("PKP0001")
+                .waktuEksekusi(LocalDateTime.of(2026, 11, 1, 0, 5))
+                .periodeAwal("2026-08")
+                .periodeAkhir("2026-10")
+                .jumlahDiperiksa(15)
+                .jumlahDinonaktifkan(2)
+                .build();
+
+        RiwayatStatusAnggota riwayatSistem = RiwayatStatusAnggota.builder()
+                .id("RST0010")
+                .anggota(riwayat.getAnggota())
+                .pemeriksaan(pemeriksaan)
+                .statusSebelumnya("AKTIF")
+                .statusBaru("NONAKTIF")
+                .tanggalPerubahan(LocalDateTime.of(2026, 11, 1, 0, 5))
+                .diubahOleh("SISTEM")
+                .alasan("Menunggak simpanan wajib 3 periode")
+                .build();
+
+        when(riwayatStatusAnggotaRepository.findById("RST0010")).thenReturn(Optional.of(riwayatSistem));
+
+        RiwayatStatusAnggota result = riwayatStatusService.getRiwayatById("RST0010");
+        assertNotNull(result);
+        assertEquals("SISTEM", result.getDiubahOleh());
+        assertNotNull(result.getPemeriksaan());
+        assertEquals("PKP0001", result.getPemeriksaan().getId());
+        assertEquals("2026-08", result.getPemeriksaan().getPeriodeAwal());
+        assertEquals("2026-10", result.getPemeriksaan().getPeriodeAkhir());
+        assertNotNull(result.getPemeriksaan().getWaktuEksekusi());
     }
 
     @Test

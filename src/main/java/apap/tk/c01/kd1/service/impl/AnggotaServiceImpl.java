@@ -140,12 +140,12 @@ public class AnggotaServiceImpl implements AnggotaService {
             throw new BadRequestException("NIK harus terdiri dari tepat 16 digit angka");
         }
         if (anggotaRepository.existsByNikAndStatusKeanggotaanNot(request.getNik(), "DITOLAK")) {
-            throw new BadRequestException("NIK " + request.getNik() + " sudah terdaftar pada anggota lain yang tidak berstatus Ditolak");
+            throw new ConflictException("NIK " + request.getNik() + " sudah terdaftar pada anggota lain yang tidak berstatus Ditolak");
         }
 
         // Email validation
         if (anggotaRepository.existsByEmailAndStatusKeanggotaanNot(request.getEmail(), "DITOLAK")) {
-            throw new BadRequestException("Email " + request.getEmail() + " sudah terdaftar pada anggota lain yang tidak berstatus Ditolak");
+            throw new ConflictException("Email " + request.getEmail() + " sudah terdaftar pada anggota lain yang tidak berstatus Ditolak");
         }
 
         // Phone validation
@@ -204,12 +204,12 @@ public class AnggotaServiceImpl implements AnggotaService {
         Anggota anggota = getAnggotaEntityById(id);
 
         if ("DITOLAK".equalsIgnoreCase(anggota.getStatusKeanggotaan()) || "KELUAR".equalsIgnoreCase(anggota.getStatusKeanggotaan())) {
-            throw new BadRequestException("Data anggota berstatus Ditolak atau Keluar tidak dapat diubah");
+            throw new ConflictException("Data anggota berstatus Ditolak atau Keluar tidak dapat diubah");
         }
 
         // Email validation for update (exclude current id)
         if (anggotaRepository.existsByEmailAndStatusKeanggotaanNotAndIdNot(request.getEmail(), "DITOLAK", id)) {
-            throw new BadRequestException("Email " + request.getEmail() + " sudah digunakan oleh anggota lain");
+            throw new ConflictException("Email " + request.getEmail() + " sudah digunakan oleh anggota lain");
         }
 
         if (request.getTelepon() == null || !request.getTelepon().matches("^\\d{10,15}$")) {
@@ -231,7 +231,7 @@ public class AnggotaServiceImpl implements AnggotaService {
         Anggota anggota = getAnggotaEntityById(id);
 
         if (!"MENUNGGU_VERIFIKASI".equalsIgnoreCase(anggota.getStatusKeanggotaan())) {
-            throw new BadRequestException("Hanya anggota berstatus Menunggu Verifikasi yang dapat diverifikasi");
+            throw new ConflictException("Hanya anggota berstatus Menunggu Verifikasi yang dapat diverifikasi");
         }
 
         String action = (request != null && request.getAction() != null) ? request.getAction().trim().toUpperCase() : "VERIFIKASI";
@@ -270,7 +270,7 @@ public class AnggotaServiceImpl implements AnggotaService {
         Anggota anggota = getAnggotaEntityById(id);
 
         if (!"MENUNGGU_VERIFIKASI".equalsIgnoreCase(anggota.getStatusKeanggotaan())) {
-            throw new BadRequestException("Hanya anggota berstatus Menunggu Verifikasi yang dapat ditolak");
+            throw new ConflictException("Hanya anggota berstatus Menunggu Verifikasi yang dapat ditolak");
         }
 
         if (request == null || request.getAlasan() == null || request.getAlasan().trim().isEmpty()) {
@@ -314,7 +314,7 @@ public class AnggotaServiceImpl implements AnggotaService {
         if (!"AKTIF".equalsIgnoreCase(currentStatus) &&
             !"DIBEKUKAN".equalsIgnoreCase(currentStatus) &&
             !"NONAKTIF".equalsIgnoreCase(currentStatus)) {
-            throw new BadRequestException("Hanya anggota berstatus Aktif, Dibekukan, atau Nonaktif yang dapat dikeluarkan");
+            throw new ConflictException("Hanya anggota berstatus Aktif, Dibekukan, atau Nonaktif yang dapat dikeluarkan");
         }
 
         if (request.getAlasan() == null || request.getAlasan().trim().isEmpty()) {
@@ -391,12 +391,13 @@ public class AnggotaServiceImpl implements AnggotaService {
     public Anggota updateStatusKeanggotaan(String id, UpdateStatusAnggotaRequest request) {
         Anggota anggota = getAnggotaEntityById(id);
         String currentStatus = anggota.getStatusKeanggotaan();
-        String targetStatus = request.getStatus() != null ? request.getStatus().trim().toUpperCase() : "";
+        String effectiveStatus = request.getEffectiveStatus();
+        String targetStatus = effectiveStatus != null ? effectiveStatus.toUpperCase() : "";
         LocalDateTime now = LocalDateTime.now();
 
         if ("DIBEKUKAN".equals(targetStatus)) {
             if (!"AKTIF".equalsIgnoreCase(currentStatus)) {
-                throw new BadRequestException("Hanya anggota berstatus Aktif yang dapat dibekukan");
+                throw new ConflictException("Hanya anggota berstatus Aktif yang dapat dibekukan");
             }
             if (request.getAlasan() == null || request.getAlasan().trim().isEmpty()) {
                 throw new BadRequestException("Alasan pembekuan wajib diisi");
@@ -495,10 +496,10 @@ public class AnggotaServiceImpl implements AnggotaService {
 
                 return updated;
             } else {
-                throw new BadRequestException("Hanya anggota berstatus Dibekukan atau Nonaktif yang dapat diaktifkan kembali");
+                throw new ConflictException("Hanya anggota berstatus Dibekukan atau Nonaktif yang dapat diaktifkan kembali");
             }
         } else {
-            throw new BadRequestException("Status target tidak valid: " + request.getStatus() + ". Hanya DIBEKUKAN atau AKTIF yang diperbolehkan");
+            throw new BadRequestException("Status target tidak valid: " + effectiveStatus + ". Hanya DIBEKUKAN atau AKTIF yang diperbolehkan");
         }
     }
 

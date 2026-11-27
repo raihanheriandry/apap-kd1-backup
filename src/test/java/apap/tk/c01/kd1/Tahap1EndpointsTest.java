@@ -236,25 +236,23 @@ public class Tahap1EndpointsTest {
     }
 
     @Test
-    @DisplayName("1.2 POST /api/anggota/{id}/tolak - Gagal bila anggota bukan MENUNGGU_VERIFIKASI")
+    @DisplayName("1.2 POST /api/anggota/{id}/tolak - Gagal 409 Conflict bila anggota bukan MENUNGGU_VERIFIKASI")
     void testTolakAnggota_NotWaitingVerification() throws Exception {
         Anggota aktif = anggotaRepository.findAll().stream()
                 .filter(a -> "AKTIF".equals(a.getStatusKeanggotaan()))
                 .findFirst()
-                .orElse(null);
+                .orElseThrow();
 
-        if (aktif != null) {
-            TolakAnggotaRequest req = TolakAnggotaRequest.builder()
-                    .alasan("Ingin ditolak")
-                    .build();
+        TolakAnggotaRequest req = TolakAnggotaRequest.builder()
+                .alasan("Ingin ditolak")
+                .build();
 
-            mockMvc.perform(post("/api/anggota/" + aktif.getId() + "/tolak")
-                            .header("Authorization", "Bearer " + pengurusToken)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(req)))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.status", is(400)));
-        }
+        mockMvc.perform(post("/api/anggota/" + aktif.getId() + "/tolak")
+                        .header("Authorization", "Bearer " + pengurusToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status", is(409)));
     }
 
     // =========================================================================

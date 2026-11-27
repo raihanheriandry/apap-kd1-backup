@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -83,8 +84,16 @@ public class KepatuhanServiceTest {
                 .thenReturn(List.of(anggota1, anggota2));
         when(anggotaRepository.findByStatusKeanggotaan(eq("NONAKTIF"), any(Sort.class)))
                 .thenReturn(Collections.emptyList());
+        PemeriksaanKepatuhan lastRun = PemeriksaanKepatuhan.builder()
+                .id("PKP0001")
+                .waktuEksekusi(LocalDateTime.now().minusDays(1))
+                .periodeAwal("2026-07")
+                .periodeAkhir("2026-09")
+                .jumlahDiperiksa(10)
+                .jumlahDinonaktifkan(1)
+                .build();
         when(pemeriksaanKepatuhanRepository.findTop5ByOrderByWaktuEksekusiDesc())
-                .thenReturn(Collections.emptyList());
+                .thenReturn(List.of(lastRun));
 
         // Anggota1 bayar semua periode
         when(simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriodeAndStatus(
@@ -96,6 +105,8 @@ public class KepatuhanServiceTest {
 
         assertNotNull(response);
         assertEquals("2026-10", response.getBulanAcuan());
+        assertEquals(1, response.getRingkasanEksekusi().size());
+        assertEquals("PKP0001", response.getRingkasanEksekusi().get(0).getId());
         assertEquals(2, response.getDaftarAnggota().size());
         assertEquals("PATUH", response.getDaftarAnggota().get(0).getHasilKepatuhan());
         assertEquals("BELUM_DIEVALUASI", response.getDaftarAnggota().get(1).getHasilKepatuhan());
@@ -148,7 +159,13 @@ public class KepatuhanServiceTest {
         assertEquals(1, result.getJumlahDinonaktifkan());
         assertEquals("NONAKTIF", anggota1.getStatusKeanggotaan());
 
-        verify(riwayatStatusAnggotaRepository, times(1)).save(any(RiwayatStatusAnggota.class));
+        ArgumentCaptor<RiwayatStatusAnggota> riwayatCaptor = ArgumentCaptor.forClass(RiwayatStatusAnggota.class);
+        verify(riwayatStatusAnggotaRepository, times(1)).save(riwayatCaptor.capture());
+        RiwayatStatusAnggota savedRiwayat = riwayatCaptor.getValue();
+        assertEquals("SISTEM", savedRiwayat.getDiubahOleh());
+        assertEquals("NONAKTIF", savedRiwayat.getStatusBaru());
+        assertNotNull(savedRiwayat.getPemeriksaan());
+        assertEquals("PKP0002", savedRiwayat.getPemeriksaan().getId());
         verify(externalClientService, times(1)).notifyBekukanPlafon(eq("ANG0001"), anyString());
     }
 }

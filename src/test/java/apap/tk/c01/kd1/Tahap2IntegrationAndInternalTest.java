@@ -289,7 +289,7 @@ public class Tahap2IntegrationAndInternalTest {
                 .jenisSimpanan("SUKARELA")
                 .nominal(300000L)
                 .tanggalSetor(LocalDate.now())
-                .status("BATAL") // Simpanan BATAL tidak boleh dihitung
+                .status("DIBATALKAN") // Simpanan DIBATALKAN tidak boleh dihitung
                 .keterangan("Dibatalkan")
                 .createdAt(now)
                 .updatedAt(now)
@@ -499,7 +499,7 @@ public class Tahap2IntegrationAndInternalTest {
     @DisplayName("PBI-BE-KD1-16: PUT /api/anggota/{id}/status - Bekukan memicu notifyBekukanPlafon")
     void testUpdateStatusAnggota_Bekukan_TriggersI2() throws Exception {
         UpdateStatusAnggotaRequest request = UpdateStatusAnggotaRequest.builder()
-                .status("DIBEKUKAN")
+                .statusBaru("DIBEKUKAN")
                 .alasan("Indikasi ketidakpatuhan aturan koperasi")
                 .build();
 
@@ -515,7 +515,7 @@ public class Tahap2IntegrationAndInternalTest {
 
         // Aktifkan kembali
         UpdateStatusAnggotaRequest restoreRequest = UpdateStatusAnggotaRequest.builder()
-                .status("AKTIF")
+                .statusBaru("AKTIF")
                 .alasan("Klarifikasi selesai")
                 .build();
         mockMvc.perform(put("/api/anggota/{id}/status", testAnggotaAktif.getId())

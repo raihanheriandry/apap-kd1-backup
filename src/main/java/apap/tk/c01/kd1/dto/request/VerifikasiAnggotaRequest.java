@@ -13,10 +13,8 @@ import lombok.NoArgsConstructor;
 public class VerifikasiAnggotaRequest {
 
     /**
-     * Action can be "VERIFIKASI" (status becomes MENUNGGU_SETORAN_POKOK)
-     * or "TOLAK" (status becomes DITOLAK).
+     * Optional action (default "VERIFIKASI").
      */
-    @NotBlank(message = "Aksi verifikasi harus ditentukan (VERIFIKASI atau TOLAK)")
     private String action;
 
     /**

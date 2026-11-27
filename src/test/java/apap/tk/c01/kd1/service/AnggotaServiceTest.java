@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -134,11 +135,17 @@ public class AnggotaServiceTest {
         assertNotNull(created);
         assertEquals("ANG0011", created.getId());
         assertEquals("MENUNGGU_VERIFIKASI", created.getStatusKeanggotaan());
-        verify(riwayatStatusAnggotaRepository, times(1)).save(any());
+
+        ArgumentCaptor<RiwayatStatusAnggota> riwayatCaptor = ArgumentCaptor.forClass(RiwayatStatusAnggota.class);
+        verify(riwayatStatusAnggotaRepository, times(1)).save(riwayatCaptor.capture());
+        RiwayatStatusAnggota savedRiwayat = riwayatCaptor.getValue();
+        assertNull(savedRiwayat.getStatusSebelumnya());
+        assertEquals("MENUNGGU_VERIFIKASI", savedRiwayat.getStatusBaru());
+        assertEquals("PENGURUS", savedRiwayat.getDiubahOleh());
     }
 
     @Test
-    @DisplayName("createAnggota: Gagal jika NIK atau Email duplikat")
+    @DisplayName("createAnggota: Gagal 409 Conflict jika NIK atau Email duplikat")
     void testCreateAnggota_DuplicateNikOrEmail() {
         CreateAnggotaRequest req = new CreateAnggotaRequest();
         req.setNama("Rudi Baru");
@@ -147,11 +154,11 @@ public class AnggotaServiceTest {
         req.setTelepon("081122334455");
 
         when(anggotaRepository.existsByNikAndStatusKeanggotaanNot("1234567890123456", "DITOLAK")).thenReturn(true);
-        assertThrows(BadRequestException.class, () -> anggotaService.createAnggota(req));
+        assertThrows(ConflictException.class, () -> anggotaService.createAnggota(req));
 
         when(anggotaRepository.existsByNikAndStatusKeanggotaanNot("1234567890123456", "DITOLAK")).thenReturn(false);
         when(anggotaRepository.existsByEmailAndStatusKeanggotaanNot("budi@mail.com", "DITOLAK")).thenReturn(true);
-        assertThrows(BadRequestException.class, () -> anggotaService.createAnggota(req));
+        assertThrows(ConflictException.class, () -> anggotaService.createAnggota(req));
     }
 
     @Test
@@ -179,7 +186,6 @@ public class AnggotaServiceTest {
         when(anggotaRepository.save(any(Anggota.class))).thenAnswer(i -> i.getArgument(0));
 
         VerifikasiAnggotaRequest req = new VerifikasiAnggotaRequest();
-        req.setAction("VERIFIKASI");
         req.setAlasan("Berkas lengkap");
 
         Anggota res = anggotaService.verifikasiAnggota("ANG0001", req);
@@ -209,21 +215,53 @@ public class AnggotaServiceTest {
 
         // Bekukan
         UpdateStatusAnggotaRequest reqBekukan = new UpdateStatusAnggotaRequest();
-        reqBekukan.setStatus("DIBEKUKAN");
+        reqBekukan.setStatusBaru("DIBEKUKAN");
         reqBekukan.setAlasan("Pelanggaran aturan");
 
         Anggota dibekukan = anggotaService.updateStatusKeanggotaan("ANG0002", reqBekukan);
         assertEquals("DIBEKUKAN", dibekukan.getStatusKeanggotaan());
         verify(externalClientService, times(1)).notifyBekukanPlafon(eq("ANG0002"), anyString());
 
-        // Aktifkan kembali
-        when(simpananRepository.existsByAnggota_IdAndJenisSimpananAndStatus("ANG0002", "POKOK", "AKTIF")).thenReturn(true);
+        // Aktifkan kembali dari DIBEKUKAN
         UpdateStatusAnggotaRequest reqAktif = new UpdateStatusAnggotaRequest();
-        reqAktif.setStatus("AKTIF");
+        reqAktif.setStatusBaru("AKTIF");
         reqAktif.setAlasan("Masalah selesai");
 
         Anggota diaktifkan = anggotaService.updateStatusKeanggotaan("ANG0002", reqAktif);
         assertEquals("AKTIF", diaktifkan.getStatusKeanggotaan());
+    }
+
+    @Test
+    @DisplayName("updateStatusKeanggotaan: Aktivasi ulang NONAKTIF -> AKTIF wajib lunas 3 periode simpanan wajib terakhir")
+    void testUpdateStatusAnggota_NonaktifReactivation() {
+        Anggota anggotaNonaktif = Anggota.builder()
+                .id("ANG0003")
+                .nomorAnggota("KOP-2026-0003")
+                .nama("Dedi Nonaktif")
+                .statusKeanggotaan("NONAKTIF")
+                .tanggalAktivasi(LocalDateTime.now().minusMonths(6))
+                .build();
+
+        when(anggotaRepository.findById("ANG0003")).thenReturn(Optional.of(anggotaNonaktif));
+        when(anggotaRepository.save(any(Anggota.class))).thenAnswer(i -> i.getArgument(0));
+
+        UpdateStatusAnggotaRequest reqAktif = UpdateStatusAnggotaRequest.builder()
+                .statusBaru("AKTIF")
+                .alasan("Pelunasan simpanan wajib")
+                .build();
+
+        // Masih menunggak -> 409 Conflict
+        when(simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriodeAndStatus(
+                eq("ANG0003"), eq("WAJIB"), anyString(), eq("AKTIF"))).thenReturn(false);
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> anggotaService.updateStatusKeanggotaan("ANG0003", reqAktif));
+        assertTrue(ex.getMessage().contains("menunggak"));
+
+        // Lunas 3 periode terakhir -> sukses AKTIF
+        when(simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriodeAndStatus(
+                eq("ANG0003"), eq("WAJIB"), anyString(), eq("AKTIF"))).thenReturn(true);
+        Anggota aktifKembali = anggotaService.updateStatusKeanggotaan("ANG0003", reqAktif);
+        assertEquals("AKTIF", aktifKembali.getStatusKeanggotaan());
     }
 
     @Test

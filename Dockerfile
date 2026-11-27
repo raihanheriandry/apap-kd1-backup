@@ -1,25 +1,31 @@
-FROM eclipse-temurin:21-jdk-alpine AS builder
+# Base image untuk build (sesuai toolchain Java 25 pada build.gradle)
+FROM eclipse-temurin:25-jdk AS build
 WORKDIR /app
 
-COPY gradlew .
-COPY gradle gradle
-COPY build.gradle settings.gradle ./
+# Menyalin berkas Gradle terlebih dahulu agar layer dependensi ter-cache
+COPY gradle ./gradle
+COPY gradlew build.gradle settings.gradle ./
 
-RUN chmod +x gradlew && ./gradlew dependencies --no-daemon || true
+# Menghilangkan CRLF (aman dari Windows) dan set executable
+RUN sed -i 's/\r$//' gradlew && chmod +x gradlew
 
-COPY src src
-RUN ./gradlew bootJar -x test --no-daemon
+# Menyalin source code dan build bootJar
+COPY src ./src
+RUN ./gradlew --no-daemon bootJar -x test
 
-FROM eclipse-temurin:21-jre-alpine
+# Base image runtime (lebih ringan, hanya JRE)
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
-USER appuser
+# Menyalin bootJar dari build stage dengan ownership non-root
+COPY --from=build --chown=10001:10001 /app/build/libs/kd1-be.jar ./app.jar
 
-COPY --from=builder /app/build/libs/*.jar app.jar
+# Jalankan sebagai non-root user
+USER 10001:10001
 
 EXPOSE 8081
 
 ENV SPRING_PROFILES_ACTIVE=prod
+ENV TZ=Asia/Jakarta
 
 ENTRYPOINT ["java", "-jar", "app.jar"]

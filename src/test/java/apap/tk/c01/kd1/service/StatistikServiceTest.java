@@ -89,28 +89,29 @@ public class StatistikServiceTest {
     }
 
     @Test
-    @DisplayName("getStatistik: Berhasil memfilter berdasarkan periode MONTHLY")
-    void testGetStatistik_Monthly() {
+    @DisplayName("getStatistik: Berhasil memfilter berdasarkan periode BULANAN")
+    void testGetStatistik_Bulanan() {
         when(anggotaRepository.findAll()).thenReturn(List.of(anggota1));
         when(simpananRepository.findAll()).thenReturn(List.of(simpananPokok));
 
-        StatistikResponse response = statistikService.getStatistik(2026, "MONTHLY", "5");
+        StatistikResponse response = statistikService.getStatistik(2026, "BULANAN", "5");
 
         assertNotNull(response);
-        assertEquals("MONTHLY", response.getPeriodeType());
+        assertEquals("BULANAN", response.getPeriodeType());
         assertEquals("5", response.getFilterValue());
         assertEquals(1, response.getAnggotaBaruCount());
     }
 
     @Test
-    @DisplayName("getStatistik: Berhasil memfilter berdasarkan periode QUARTERLY")
-    void testGetStatistik_Quarterly() {
+    @DisplayName("getStatistik: Berhasil memfilter berdasarkan periode KUARTALAN")
+    void testGetStatistik_Kuartalan() {
         when(anggotaRepository.findAll()).thenReturn(List.of(anggota1));
         when(simpananRepository.findAll()).thenReturn(List.of(simpananPokok, simpananWajib));
 
         for (String q : List.of("Q1", "Q2", "Q3", "Q4", "INVALID")) {
-            StatistikResponse response = statistikService.getStatistik(2026, "QUARTERLY", q);
+            StatistikResponse response = statistikService.getStatistik(2026, "KUARTALAN", q);
             assertNotNull(response);
+            assertEquals("KUARTALAN", response.getPeriodeType());
         }
     }
 }

@@ -1,0 +1,33 @@
+# Jalankan berkas ini di VM AWS EC2 KD1 untuk menyiapkan PostgreSQL sikd1_db & Docker network
+# Command di EC2: docker compose -f docker-compose.prod-db.yml up -d
+
+services:
+  sikd1_db:
+    image: postgres:16-alpine
+    container_name: sikd1_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-sikd1_db}
+      POSTGRES_USER: ${DB_USERNAME:-sikd1_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-sikd1_password}
+    ports:
+      # Hanya bind ke localhost VM (aman, tidak terekspos ke internet publik)
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - sikd1_data:/var/lib/postgresql/data
+    networks:
+      - sikopdes-kd1-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-sikd1_user} -d ${DB_NAME:-sikd1_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  sikopdes-kd1-net:
+    name: sikopdes-kd1-net
+    driver: bridge
+
+volumes:
+  sikd1_data:
+    driver: local

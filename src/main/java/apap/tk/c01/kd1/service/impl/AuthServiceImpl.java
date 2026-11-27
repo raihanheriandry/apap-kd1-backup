@@ -6,7 +6,9 @@ import apap.tk.c01.kd1.dto.request.UpdatePasswordRequest;
 import apap.tk.c01.kd1.dto.response.AkunResponse;
 import apap.tk.c01.kd1.dto.response.LoginResponse;
 import apap.tk.c01.kd1.exception.BadRequestException;
+import apap.tk.c01.kd1.exception.ForbiddenException;
 import apap.tk.c01.kd1.exception.ResourceNotFoundException;
+import apap.tk.c01.kd1.exception.UnauthorizedException;
 import apap.tk.c01.kd1.model.Akun;
 import apap.tk.c01.kd1.repository.AkunRepository;
 import apap.tk.c01.kd1.service.AuthService;
@@ -35,14 +37,14 @@ public class AuthServiceImpl implements AuthService {
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
         Akun akun = akunRepository.findByUsername(request.getUsername())
-                .orElseThrow(() -> new BadRequestException("Username atau password salah"));
+                .orElseThrow(() -> new UnauthorizedException("Username atau password salah"));
 
         if (Boolean.FALSE.equals(akun.getIsAktif())) {
-            throw new BadRequestException("Akun Anda telah dinonaktifkan, silakan hubungi pengurus/administrator");
+            throw new ForbiddenException("Akun tidak aktif");
         }
 
         if (!passwordEncoder.matches(request.getPassword(), akun.getPassword())) {
-            throw new BadRequestException("Username atau password salah");
+            throw new UnauthorizedException("Username atau password salah");
         }
 
         String token = jwtTokenProvider.generateToken(akun);

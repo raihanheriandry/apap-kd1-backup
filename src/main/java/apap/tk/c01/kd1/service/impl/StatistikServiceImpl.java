@@ -38,7 +38,7 @@ public class StatistikServiceImpl implements StatistikService {
         LocalDate startDate;
         LocalDate endDate;
 
-        if ("MONTHLY".equals(periodeType) && !"ALL".equalsIgnoreCase(filterValue)) {
+        if (("BULANAN".equals(periodeType) || "MONTHLY".equals(periodeType)) && !"ALL".equalsIgnoreCase(filterValue)) {
             try {
                 int month = Integer.parseInt(filterValue);
                 startDate = LocalDate.of(tahun, month, 1);
@@ -47,7 +47,7 @@ public class StatistikServiceImpl implements StatistikService {
                 startDate = LocalDate.of(tahun, 1, 1);
                 endDate = LocalDate.of(tahun, 12, 31);
             }
-        } else if ("QUARTERLY".equals(periodeType) && !"ALL".equalsIgnoreCase(filterValue)) {
+        } else if (("KUARTALAN".equals(periodeType) || "QUARTERLY".equals(periodeType)) && !"ALL".equalsIgnoreCase(filterValue)) {
             int startMonth;
             int endMonth;
             switch (filterValue.toUpperCase()) {

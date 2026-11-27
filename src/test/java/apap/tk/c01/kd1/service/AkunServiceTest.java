@@ -186,28 +186,50 @@ public class AkunServiceTest {
     }
 
     @Test
-    @DisplayName("updateAkun & deleteAkun")
+    @DisplayName("updateAkun & deleteAkun: Validasi role untuk geraiId/gudangId dan status KELUAR")
     void testUpdateAndDeleteAkun() {
         when(akunRepository.findById("AKN0002")).thenReturn(Optional.of(akunAnggota));
         when(akunRepository.save(any(Akun.class))).thenAnswer(i -> i.getArgument(0));
-
-        UpdateAkunRequest updateReq = new UpdateAkunRequest();
-        updateReq.setNama("Budi Santoso S.Kom");
-        updateReq.setPassword("newpass123");
-        updateReq.setGeraiId("GR002");
-        updateReq.setGudangId("GD002");
         when(passwordEncoder.encode("newpass123")).thenReturn("hashedNewPass");
 
-        AkunResponse updated = akunService.updateAkun("AKN0002", updateReq);
+        // Update nama & password untuk ANGGOTA -> sukses
+        UpdateAkunRequest updateAnggotaReq = new UpdateAkunRequest();
+        updateAnggotaReq.setNama("Budi Santoso S.Kom");
+        updateAnggotaReq.setPassword("newpass123");
+        AkunResponse updated = akunService.updateAkun("AKN0002", updateAnggotaReq);
         assertEquals("Budi Santoso S.Kom", updated.getNama());
-        verify(externalClientService, times(1)).validateGerai("GR002");
-        verify(externalClientService, times(1)).validateGudang("GD002");
+
+        // Role ANGGOTA tidak boleh mengisi geraiId atau gudangId -> BadRequestException
+        UpdateAkunRequest invalidGeraiReq = new UpdateAkunRequest();
+        invalidGeraiReq.setGeraiId("GRI0002");
+        assertThrows(BadRequestException.class, () -> akunService.updateAkun("AKN0002", invalidGeraiReq));
+
+        UpdateAkunRequest invalidGudangReq = new UpdateAkunRequest();
+        invalidGudangReq.setGudangId("GUD0002");
+        assertThrows(BadRequestException.class, () -> akunService.updateAkun("AKN0002", invalidGudangReq));
+
+        // Update geraiId khusus KASIR -> memvalidasi ke KD3
+        Akun akunKasir = Akun.builder().id("AKN0003").username("kasir1").nama("Kasir 1").role(Role.KASIR).geraiId("GRI0001").isAktif(true).build();
+        when(akunRepository.findById("AKN0003")).thenReturn(Optional.of(akunKasir));
+        UpdateAkunRequest kasirReq = new UpdateAkunRequest();
+        kasirReq.setGeraiId("GRI0002");
+        akunService.updateAkun("AKN0003", kasirReq);
+        verify(externalClientService, times(1)).validateGerai("GRI0002");
+
+        // Update gudangId khusus PETUGAS_GUDANG -> memvalidasi ke KD4
+        Akun akunGudang = Akun.builder().id("AKN0004").username("gudang1").nama("Gudang 1").role(Role.PETUGAS_GUDANG).gudangId("GUD0001").isAktif(true).build();
+        when(akunRepository.findById("AKN0004")).thenReturn(Optional.of(akunGudang));
+        UpdateAkunRequest gudangReq = new UpdateAkunRequest();
+        gudangReq.setGudangId("GUD0002");
+        akunService.updateAkun("AKN0004", gudangReq);
+        verify(externalClientService, times(1)).validateGudang("GUD0002");
 
         // Aktivasi akun anggota yang KELUAR -> BadRequestException
         Anggota keluar = Anggota.builder().id("ANG0001").statusKeanggotaan("KELUAR").build();
         when(anggotaRepository.findById("ANG0001")).thenReturn(Optional.of(keluar));
-        updateReq.setIsAktif(true);
-        assertThrows(BadRequestException.class, () -> akunService.updateAkun("AKN0002", updateReq));
+        UpdateAkunRequest reaktifReq = new UpdateAkunRequest();
+        reaktifReq.setIsAktif(true);
+        assertThrows(BadRequestException.class, () -> akunService.updateAkun("AKN0002", reaktifReq));
 
         akunService.deleteAkun("AKN0002");
         assertFalse(akunAnggota.getIsAktif());

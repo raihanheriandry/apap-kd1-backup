@@ -157,11 +157,17 @@ public class AkunServiceImpl implements AkunService {
         }
 
         if (request.getGeraiId() != null && !request.getGeraiId().isBlank()) {
+            if (akun.getRole() != Role.KASIR) {
+                throw new BadRequestException("geraiId hanya dapat diatur untuk akun dengan role KASIR");
+            }
             externalClientService.validateGerai(request.getGeraiId().trim());
             akun.setGeraiId(request.getGeraiId().trim());
         }
 
         if (request.getGudangId() != null && !request.getGudangId().isBlank()) {
+            if (akun.getRole() != Role.PETUGAS_GUDANG) {
+                throw new BadRequestException("gudangId hanya dapat diatur untuk akun dengan role PETUGAS_GUDANG");
+            }
             externalClientService.validateGudang(request.getGudangId().trim());
             akun.setGudangId(request.getGudangId().trim());
         }

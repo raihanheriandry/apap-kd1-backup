@@ -11,7 +11,7 @@ spring:
     show-sql: false
 
 jwt:
-  secret: supersecretkeypanjangminimal32karakterapapc01kd1
+  secret: 1hyzTiTQbruPjj5Q1FODEXNuZIjd6bU8EOqV8XPTCKquOx6h
 
 api:
   internal:

@@ -1,0 +1,96 @@
+# GitLab CI/CD Pipeline for SIKopDes KD1 Backend (Spring Boot)
+# PBI-BE-D1: CI/CD Service KD1 Keanggotaan BE + Database Setup
+# Mengikuti pola Buildah + Docker Hub + SSH Deploy (AWS Academy EC2)
+
+stages:
+  - test
+  - build
+  - deploy
+
+variables:
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false"
+  STORAGE_DRIVER: vfs
+  BUILDAH_FORMAT: docker
+  BUILDAH_ISOLATION: chroot
+  KD1_IMAGE: "docker.io/$DOCKERHUB_USERNAME/$KD1_CONTAINER_NAME:$CI_COMMIT_SHORT_SHA"
+
+test:
+  stage: test
+  image: eclipse-temurin:25-jdk
+  cache:
+    key: "$CI_COMMIT_REF_SLUG"
+    paths:
+      - .gradle/wrapper
+      - .gradle/caches
+  before_script:
+    - sed -i 's/\r$//' gradlew && chmod +x gradlew
+  script:
+    - ./gradlew --no-daemon test jacocoTestReport
+    - awk -F"," 'NR>1 { instructions += $4 + $5; covered += $5 } END { if (instructions > 0) printf("JaCoCo Instruction Coverage: %.2f%%\n", 100*covered/instructions) }' build/reports/jacoco/test/jacocoTestReport.csv || true
+  coverage: '/JaCoCo Instruction Coverage: \d+\.\d+%/'
+  artifacts:
+    when: always
+    reports:
+      junit: build/test-results/test/**/TEST-*.xml
+    paths:
+      - build/reports/jacoco/test/html/
+      - build/reports/tests/test/
+    expire_in: 7 days
+
+build:
+  stage: build
+  image: quay.io/buildah/stable
+  before_script:
+    - printf 'unqualified-search-registries = ["docker.io"]\nshort-name-mode = "disabled"\n' > /etc/containers/registries.conf
+    - printf '%s' "$DOCKERHUB_PASSWORD" | buildah login -u "$DOCKERHUB_USERNAME" --password-stdin docker.io
+  script:
+    - buildah build --platform=linux/amd64 -t "$KD1_IMAGE" .
+    - buildah push "$KD1_IMAGE"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"'
+
+deploy:
+  stage: deploy
+  needs:
+    - build
+  image: alpine:latest
+  resource_group: production
+  before_script:
+    - chmod 400 "$SSH_PRIVATE_KEY"
+    - apk add --no-cache openssh-client
+  script:
+    - |
+      escape() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
+      KD1_PORT_VAL="${KD1_PORT:-8081}"
+      SSH_PORT_VAL="${SSH_PORT:-22}"
+      ssh -T -o StrictHostKeyChecking=no -p "$SSH_PORT_VAL" -i "$SSH_PRIVATE_KEY" "$SSH_USER@$SSH_HOST" << EOF
+      set -e
+
+      docker network inspect '$DOCKER_NETWORK' > /dev/null
+      printf '%s' '$(escape "$DOCKERHUB_PASSWORD")' | docker login docker.io -u '$DOCKERHUB_USERNAME' --password-stdin
+
+      docker container rm -f '$KD1_CONTAINER_NAME' || true
+      docker image rm \$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter reference='$DOCKERHUB_USERNAME/$KD1_CONTAINER_NAME:*') || true
+
+      docker run --detach --pull always \
+        --name '$KD1_CONTAINER_NAME' \
+        --restart unless-stopped \
+        --network '$DOCKER_NETWORK' \
+        --publish '$KD1_PORT_VAL:$KD1_PORT_VAL' \
+        --env SERVER_PORT='$KD1_PORT_VAL' \
+        --env SPRING_PROFILES_ACTIVE=prod \
+        --env JAVA_TOOL_OPTIONS='-XX:MaxRAMPercentage=60.0' \
+        --env DB_URL='$(escape "$DB_URL")' \
+        --env DB_USERNAME='$(escape "$DB_USERNAME")' \
+        --env DB_PASSWORD='$(escape "$DB_PASSWORD")' \
+        --env JWT_SECRET='$(escape "$JWT_SECRET")' \
+        --env API_KEY='$(escape "$API_KEY")' \
+        --env ALLOWED_ORIGINS='$(escape "$ALLOWED_ORIGINS")' \
+        --env KD2_BASE_URL='$(escape "$KD2_BASE_URL")' \
+        --env KD3_BASE_URL='$(escape "$KD3_BASE_URL")' \
+        --env KD4_BASE_URL='$(escape "$KD4_BASE_URL")' \
+        --env KD5_BASE_URL='$(escape "$KD5_BASE_URL")' \
+        '$KD1_IMAGE'
+      EOF
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"'

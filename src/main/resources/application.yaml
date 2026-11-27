@@ -1,5 +1,5 @@
 server:
-  port: 8081
+  port: ${SERVER_PORT:8081}
 
 spring:
   config:
@@ -19,8 +19,11 @@ spring:
       hibernate:
         format_sql: true
 
+cors:
+  allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173}
+
 jwt:
-  secret: ${JWT_SECRET:supersecretkeypanjangminimal32karakterapapc01kd1}
+  secret: ${JWT_SECRET:1hyzTiTQbruPjj5Q1FODEXNuZIjd6bU8EOqV8XPTCKquOx6h}
 
 api:
   internal:

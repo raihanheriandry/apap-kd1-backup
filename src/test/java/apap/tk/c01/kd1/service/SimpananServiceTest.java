@@ -293,10 +293,26 @@ public class SimpananServiceTest {
         when(simpananRepository.findById("SMP0003")).thenReturn(Optional.of(simpananSukarela));
 
         BatalSimpananRequest req = new BatalSimpananRequest();
-        req.setAlasan("Salah setor");
+        req.setAlasanPembatalan("Salah setor");
 
         // POKOK tidak boleh dibatalkan (throws ConflictException)
         assertThrows(ConflictException.class, () -> simpananService.batalSimpanan("SMP0001", req, "pengurus"));
+
+        // Simpanan hasil pembagian SHU terkunci: tidak boleh dikoreksi maupun dibatalkan (409 Conflict)
+        Simpanan simpananShu = Simpanan.builder()
+                .id("SMP0099")
+                .anggota(anggotaAktif)
+                .jenisSimpanan("SUKARELA")
+                .nominal(250000L)
+                .tanggalSetor(LocalDate.now())
+                .status("AKTIF")
+                .keterangan("Pembagian SHU Tahun 2025")
+                .build();
+        when(simpananRepository.findById("SMP0099")).thenReturn(Optional.of(simpananShu));
+        UpdateSimpananRequest updateShuReq = new UpdateSimpananRequest();
+        updateShuReq.setNominal(300000L);
+        assertThrows(ConflictException.class, () -> simpananService.updateSimpanan("SMP0099", updateShuReq));
+        assertThrows(ConflictException.class, () -> simpananService.batalSimpanan("SMP0099", req, "pengurus"));
 
         // WAJIB sukses dibatalkan
         when(simpananRepository.save(any(Simpanan.class))).thenAnswer(i -> i.getArgument(0));

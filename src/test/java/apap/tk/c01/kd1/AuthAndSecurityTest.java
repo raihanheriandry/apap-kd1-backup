@@ -104,9 +104,31 @@ public class AuthAndSecurityTest {
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status", is(401)))
                 .andExpect(jsonPath("$.message", is("Username atau password salah")));
+    }
+
+    @Test
+    void testLoginInactiveAccount_Forbidden() throws Exception {
+        Akun nonaktif = akunRepository.findByUsername("nonaktif_test").orElseGet(() ->
+                akunRepository.save(Akun.builder()
+                        .id("AKN9904")
+                        .username("nonaktif_test")
+                        .password(passwordEncoder.encode("secret123"))
+                        .nama("Akun Nonaktif")
+                        .role(Role.PENGURUS)
+                        .isAktif(false)
+                        .build())
+        );
+
+        String json = "{\"username\":\"" + nonaktif.getUsername() + "\",\"password\":\"secret123\"}";
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status", is(403)))
+                .andExpect(jsonPath("$.message", is("Akun tidak aktif")));
     }
 
     @Test
@@ -198,10 +220,24 @@ public class AuthAndSecurityTest {
 
     @Test
     void testUpdatePasswordMandiri_Success() throws Exception {
-        String updateJson = "{\"passwordLama\":\"admin123\",\"passwordBaru\":\"adminBaru456\"}";
+        Akun pwdUser = akunRepository.findByUsername("pwd_test_user").orElseGet(() ->
+                akunRepository.save(Akun.builder()
+                        .id("AKN9905")
+                        .username("pwd_test_user")
+                        .password(passwordEncoder.encode("lama12345"))
+                        .nama("User Ganti Password")
+                        .role(Role.PENGURUS)
+                        .isAktif(true)
+                        .build())
+        );
+        pwdUser.setPassword(passwordEncoder.encode("lama12345"));
+        akunRepository.save(pwdUser);
+        String pwdToken = jwtTokenProvider.generateToken(pwdUser);
 
-        mockMvc.perform(put("/api/auth/password")
-                        .header("Authorization", "Bearer " + adminToken)
+        String updateJson = "{\"passwordLama\":\"lama12345\",\"passwordBaru\":\"baru67890\"}";
+
+        mockMvc.perform(put("/api/akun/me/password")
+                        .header("Authorization", "Bearer " + pwdToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateJson))
                 .andExpect(status().isOk())
