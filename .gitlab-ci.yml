@@ -1,3 +1,7 @@
+# GitLab CI/CD Pipeline for SIKopDes KD1 Backend (Spring Boot)
+# PBI-BE-D1: CI/CD Service KD1 Keanggotaan BE + Database Setup
+# Mengikuti pola Buildah + Docker Hub + SSH Deploy (AWS Academy EC2)
+
 stages:
   - test
   - build
@@ -22,7 +26,8 @@ test:
     - sed -i 's/\r$//' gradlew && chmod +x gradlew
   script:
     - ./gradlew --no-daemon test jacocoTestReport
-    - awk -F"," 'NR>1 { instructions += $4 + $5; covered += $5 } END { if (instructions > 0) printf("JaCoCo Instruction Coverage: %.2f%%\n", 100*covered/instructions) }' build/reports/jacoco/test/jacocoTestReport.csv || true
+    - |
+      awk -F"," 'NR>1 { instructions += $4 + $5; covered += $5 } END { if (instructions > 0) printf("JaCoCo Instruction Coverage: %.2f%%\n", 100*covered/instructions) }' build/reports/jacoco/test/jacocoTestReport.csv || true
   coverage: '/JaCoCo Instruction Coverage: \d+\.\d+%/'
   artifacts:
     when: always
