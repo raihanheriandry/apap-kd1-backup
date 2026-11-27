@@ -1,5 +1,5 @@
 # Base image untuk build (sesuai toolchain Java 25 pada build.gradle)
-FROM eclipse-temurin:25-jdk AS build
+FROM docker.io/library/eclipse-temurin:25-jdk AS build
 WORKDIR /app
 
 # Menyalin berkas Gradle terlebih dahulu agar layer dependensi ter-cache
@@ -14,7 +14,7 @@ COPY src ./src
 RUN ./gradlew --no-daemon bootJar -x test
 
 # Base image runtime (lebih ringan, hanya JRE)
-FROM eclipse-temurin:25-jre
+FROM docker.io/library/eclipse-temurin:25-jre
 WORKDIR /app
 
 # Menyalin bootJar dari build stage dengan ownership non-root
