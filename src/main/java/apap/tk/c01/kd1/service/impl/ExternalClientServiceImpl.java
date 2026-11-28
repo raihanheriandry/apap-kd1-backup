@@ -43,7 +43,7 @@ public class ExternalClientServiceImpl implements ExternalClientService {
     @Value("${external.kd5.url:http://localhost:8085}")
     private String kd5BaseUrl;
 
-    @Value("${api.internal.key:sikopdes-internal-api-key-c01}")
+    @Value("${api.internal.key}")
     private String internalApiKey;
 
     public ExternalClientServiceImpl() {

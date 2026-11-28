@@ -23,11 +23,11 @@ cors:
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173}
 
 jwt:
-  secret: ${JWT_SECRET:1hyzTiTQbruPjj5Q1FODEXNuZIjd6bU8EOqV8XPTCKquOx6h}
+  secret: ${JWT_SECRET}
 
 api:
   internal:
-    key: ${API_KEY:sikopdes-internal-api-key-c01}
+    key: ${API_KEY}
 
 external:
   kd2:

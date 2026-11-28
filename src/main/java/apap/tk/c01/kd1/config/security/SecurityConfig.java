@@ -34,7 +34,7 @@ import java.nio.charset.StandardCharsets;
 @EnableMethodSecurity(prePostEnabled = true)
 public class SecurityConfig {
 
-    @Value("${jwt.secret:1hyzTiTQbruPjj5Q1FODEXNuZIjd6bU8EOqV8XPTCKquOx6h}")
+    @Value("${jwt.secret}")
     private String jwtSecret;
 
     private final ApiKeyFilter apiKeyFilter;

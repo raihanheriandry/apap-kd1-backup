@@ -20,9 +20,16 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Locale;
+import java.util.Map;
 
 @Component
 public class DataSeeder implements CommandLineRunner {
+
+    private static final Map<String, String> FIXED_ANGGOTA_NAMES = Map.of(
+            "ANG0001", "Ahmad Anggota",
+            "ANG0002", "Dewi Anggota",
+            "ANG0007", "Rian Anggota Aktif"
+    );
 
     private final AnggotaRepository anggotaRepository;
     private final SimpananRepository simpananRepository;
@@ -54,28 +61,51 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
+        if (anggotaRepository.count() == 0) {
+            seedAnggotaData();
+        }
+
         if (akunRepository.count() == 0) {
             seedAccounts();
         }
 
-        if (anggotaRepository.count() > 0) {
-            return;
-        }
+        syncSeededAnggotaNames();
+    }
+
+    private void syncSeededAnggotaNames() {
+        FIXED_ANGGOTA_NAMES.forEach((anggotaId, expectedName) ->
+                akunRepository.findByAnggotaId(anggotaId).ifPresent(akun -> {
+                    if (expectedName.equals(akun.getNama())) {
+                        anggotaRepository.findById(anggotaId).ifPresent(anggota -> {
+                            if (!expectedName.equals(anggota.getNama())) {
+                                anggota.setNama(expectedName);
+                                anggotaRepository.save(anggota);
+                            }
+                        });
+                    }
+                })
+        );
+    }
+
+    private void seedAnggotaData() {
+        anggotaSeq = 1;
+        simpananSeq = 1;
+        riwayatSeq = 1;
 
         Faker faker = new Faker(new Locale("id", "ID"));
 
         // Seed initial PemeriksaanKepatuhan
-        PemeriksaanKepatuhan initialPemeriksaan = PemeriksaanKepatuhan.builder()
-                .id("PKP0001")
-                .waktuEksekusi(LocalDateTime.of(2026, 10, 1, 0, 1, 0))
-                .periodeAwal("2026-07")
-                .periodeAkhir("2026-09")
-                .jumlahDiperiksa(10)
-                .jumlahDinonaktifkan(2)
-                .createdAt(LocalDateTime.of(2026, 10, 1, 0, 1, 0))
-                .updatedAt(LocalDateTime.of(2026, 10, 1, 0, 1, 0))
-                .build();
-        pemeriksaanKepatuhanRepository.save(initialPemeriksaan);
+        PemeriksaanKepatuhan initialPemeriksaan = pemeriksaanKepatuhanRepository.findById("PKP0001")
+                .orElseGet(() -> pemeriksaanKepatuhanRepository.save(PemeriksaanKepatuhan.builder()
+                        .id("PKP0001")
+                        .waktuEksekusi(LocalDateTime.of(2026, 10, 1, 0, 1, 0))
+                        .periodeAwal("2026-07")
+                        .periodeAkhir("2026-09")
+                        .jumlahDiperiksa(10)
+                        .jumlahDinonaktifkan(2)
+                        .createdAt(LocalDateTime.of(2026, 10, 1, 0, 1, 0))
+                        .updatedAt(LocalDateTime.of(2026, 10, 1, 0, 1, 0))
+                        .build()));
 
         // 1. MENUNGGU_VERIFIKASI (2 anggota)
         for (int i = 0; i < 2; i++) {
@@ -225,7 +255,7 @@ public class DataSeeder implements CommandLineRunner {
         String nik = String.format("%016d", 3171000000000000L + seq);
         String telepon = "08" + faker.number().digits(10);
         String email = "anggota" + seq + "@example.com";
-        String nama = faker.name().fullName();
+        String nama = FIXED_ANGGOTA_NAMES.getOrDefault(id, faker.name().fullName());
         String alamat = faker.address().fullAddress();
 
         return Anggota.builder()
@@ -327,7 +357,7 @@ public class DataSeeder implements CommandLineRunner {
                 .id("AKN0005")
                 .username("anggota1")
                 .password(passwordEncoder.encode("anggota123"))
-                .nama("Ahmad Anggota")
+                .nama(resolveNamaAnggota("ANG0001"))
                 .role(Role.ANGGOTA)
                 .anggotaId("ANG0001")
                 .isAktif(true)
@@ -337,7 +367,7 @@ public class DataSeeder implements CommandLineRunner {
                 .id("AKN0006")
                 .username("anggota2")
                 .password(passwordEncoder.encode("anggota123"))
-                .nama("Dewi Anggota")
+                .nama(resolveNamaAnggota("ANG0002"))
                 .role(Role.ANGGOTA)
                 .anggotaId("ANG0002")
                 .isAktif(true)
@@ -347,11 +377,17 @@ public class DataSeeder implements CommandLineRunner {
                 .id("AKN0007")
                 .username("anggota3")
                 .password(passwordEncoder.encode("anggota123"))
-                .nama("Rian Anggota Aktif")
+                .nama(resolveNamaAnggota("ANG0007"))
                 .role(Role.ANGGOTA)
                 .anggotaId("ANG0007")
                 .isAktif(true)
                 .build());
+    }
+
+    private String resolveNamaAnggota(String anggotaId) {
+        return anggotaRepository.findById(anggotaId)
+                .map(Anggota::getNama)
+                .orElseGet(() -> FIXED_ANGGOTA_NAMES.getOrDefault(anggotaId, "Anggota " + anggotaId));
     }
 }
 

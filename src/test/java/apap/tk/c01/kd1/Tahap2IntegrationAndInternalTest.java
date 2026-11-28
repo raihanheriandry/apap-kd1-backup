@@ -77,7 +77,7 @@ public class Tahap2IntegrationAndInternalTest {
     @MockitoBean
     private ExternalClientService externalClientService;
 
-    @Value("${api.internal.key:sikopdes-internal-api-key-c01}")
+    @Value("${api.internal.key}")
     private String apiKey;
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();

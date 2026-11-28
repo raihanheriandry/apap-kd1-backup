@@ -15,8 +15,8 @@ spring:
       path: /h2-console
 
 jwt:
-  secret: supersecretkeypanjangminimal32karakterapapc01kd1
+  secret: ${JWT_SECRET}
 
 api:
   internal:
-    key: sikopdes-internal-api-key-c01
+    key: ${API_KEY}

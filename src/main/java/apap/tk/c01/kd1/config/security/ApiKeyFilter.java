@@ -17,7 +17,7 @@ import java.io.IOException;
 @Component
 public class ApiKeyFilter extends OncePerRequestFilter {
 
-    @Value("${api.internal.key:sikopdes-internal-api-key-c01}")
+    @Value("${api.internal.key}")
     private String internalApiKey;
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();

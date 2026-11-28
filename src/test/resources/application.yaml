@@ -11,11 +11,11 @@ spring:
     show-sql: false
 
 jwt:
-  secret: 1hyzTiTQbruPjj5Q1FODEXNuZIjd6bU8EOqV8XPTCKquOx6h
+  secret: ${JWT_SECRET:test-jwt-secret-key-for-unit-testing-only-32bytes}
 
 api:
   internal:
-    key: sikopdes-internal-api-key-c01
+    key: ${API_KEY:test-internal-api-key}
 
 external:
   kd2:

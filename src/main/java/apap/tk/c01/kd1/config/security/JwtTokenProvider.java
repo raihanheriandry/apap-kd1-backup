@@ -19,7 +19,7 @@ import java.util.Date;
 @Component
 public class JwtTokenProvider {
 
-    @Value("${jwt.secret:1hyzTiTQbruPjj5Q1FODEXNuZIjd6bU8EOqV8XPTCKquOx6h}")
+    @Value("${jwt.secret}")
     private String jwtSecret;
 
     public static final Duration TOKEN_EXPIRATION = Duration.ofHours(8);
