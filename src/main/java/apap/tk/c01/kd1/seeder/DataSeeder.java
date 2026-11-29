@@ -70,6 +70,22 @@ public class DataSeeder implements CommandLineRunner {
         }
 
         syncSeededAnggotaNames();
+        syncSeededAssignmentIds();
+    }
+
+    private void syncSeededAssignmentIds() {
+        akunRepository.findByUsername("kasir1").ifPresent(akun -> {
+            if ("GERAI01".equals(akun.getGeraiId())) {
+                akun.setGeraiId("GRI0001");
+                akunRepository.save(akun);
+            }
+        });
+        akunRepository.findByUsername("gudang1").ifPresent(akun -> {
+            if ("GDG01".equals(akun.getGudangId())) {
+                akun.setGudangId("GUD0001");
+                akunRepository.save(akun);
+            }
+        });
     }
 
     private void syncSeededAnggotaNames() {
@@ -339,7 +355,7 @@ public class DataSeeder implements CommandLineRunner {
                 .password(passwordEncoder.encode("kasir123"))
                 .nama("Siti Kasir")
                 .role(Role.KASIR)
-                .geraiId("GERAI01")
+                .geraiId("GRI0001")
                 .isAktif(true)
                 .build());
 
@@ -349,7 +365,7 @@ public class DataSeeder implements CommandLineRunner {
                 .password(passwordEncoder.encode("gudang123"))
                 .nama("Joko Gudang")
                 .role(Role.PETUGAS_GUDANG)
-                .gudangId("GDG01")
+                .gudangId("GUD0001")
                 .isAktif(true)
                 .build());
 

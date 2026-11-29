@@ -44,6 +44,33 @@ class DataSeederTest {
         assertEquals("Rian Anggota Aktif", synced.getNama());
     }
 
+    @Test
+    void seededKasirAndGudangAccountsUseContractIds() {
+        Akun kasir = akunRepository.findByUsername("kasir1").orElse(null);
+        Akun gudang = akunRepository.findByUsername("gudang1").orElse(null);
+
+        assertNotNull(kasir, "Akun kasir1 harus tersedia dari seeder");
+        assertNotNull(gudang, "Akun gudang1 harus tersedia dari seeder");
+        assertEquals("GRI0001", kasir.getGeraiId());
+        assertEquals("GUD0001", gudang.getGudangId());
+    }
+
+    @Test
+    void syncsLegacySeededGeraiAndGudangIdsOnExistingDatabase() {
+        Akun kasir = akunRepository.findByUsername("kasir1").orElseThrow();
+        kasir.setGeraiId("GERAI01");
+        akunRepository.save(kasir);
+
+        Akun gudang = akunRepository.findByUsername("gudang1").orElseThrow();
+        gudang.setGudangId("GDG01");
+        akunRepository.save(gudang);
+
+        dataSeeder.run();
+
+        assertEquals("GRI0001", akunRepository.findByUsername("kasir1").orElseThrow().getGeraiId());
+        assertEquals("GUD0001", akunRepository.findByUsername("gudang1").orElseThrow().getGudangId());
+    }
+
     private void assertAccountMatchesAnggota(String username, String anggotaId, String expectedName) {
         Akun akun = akunRepository.findByUsername(username).orElse(null);
         Anggota anggota = anggotaRepository.findById(anggotaId).orElse(null);
