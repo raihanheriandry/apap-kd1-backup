@@ -13,6 +13,10 @@ import java.util.List;
 @Repository
 public interface AnggotaRepository extends JpaRepository<Anggota, String>, JpaSpecificationExecutor<Anggota> {
 
+    boolean existsByNik(String nik);
+
+    boolean existsByEmail(String email);
+
     boolean existsByNikAndStatusKeanggotaanNot(String nik, String statusKeanggotaan);
 
     boolean existsByNikAndStatusKeanggotaanNotAndIdNot(String nik, String statusKeanggotaan, String id);

@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -68,6 +69,8 @@ public class DataSeeder implements CommandLineRunner {
         if (akunRepository.count() == 0) {
             seedAccounts();
         }
+
+        seedHistorical2023AnggotaData();
 
         syncSeededAnggotaNames();
         syncSeededAssignmentIds();
@@ -404,6 +407,128 @@ public class DataSeeder implements CommandLineRunner {
         return anggotaRepository.findById(anggotaId)
                 .map(Anggota::getNama)
                 .orElseGet(() -> FIXED_ANGGOTA_NAMES.getOrDefault(anggotaId, "Anggota " + anggotaId));
+    }
+
+    /**
+     * Tambahan data historis anggota & simpanan tahun 2023 (idempoten, tidak mengubah data lama)
+     * untuk keperluan pengujian Tutup Buku & SHU tahun buku 2023 ke atas.
+     */
+    private void seedHistorical2023AnggotaData() {
+        simpananSeq = getNextSeqFromIds(simpananRepository.findLatestSimpananIds(), "SMP");
+        riwayatSeq = getNextSeqFromIds(riwayatStatusAnggotaRepository.findLatestRiwayatIds(), "RST");
+
+        // 1. ANG0201 - AKTIF sejak Jan 2023
+        if (!anggotaRepository.existsById("ANG0201")
+                && !anggotaRepository.existsByNik("3171202300000001")
+                && !anggotaRepository.existsByEmail("anggota2023.1@example.com")) {
+            LocalDateTime regDate = LocalDateTime.of(2023, 1, 10, 9, 0);
+            LocalDateTime aktDate = LocalDateTime.of(2023, 1, 15, 10, 0);
+            Anggota a1 = anggotaRepository.save(Anggota.builder()
+                    .id("ANG0201")
+                    .nomorAnggota("KOP-2023-0001")
+                    .nama("Hendra Anggota 2023")
+                    .nik("3171202300000001")
+                    .email("anggota2023.1@example.com")
+                    .telepon("081220230001")
+                    .alamat("Jl. Koperasi Raya No. 1, Desa Makmur")
+                    .tanggalDaftar(regDate)
+                    .tanggalAktivasi(aktDate)
+                    .statusKeanggotaan("AKTIF")
+                    .createdAt(regDate)
+                    .updatedAt(aktDate)
+                    .build());
+
+            createRiwayat(a1, null, "MENUNGGU_VERIFIKASI", regDate, null, "PENGURUS", null);
+            createRiwayat(a1, "MENUNGGU_VERIFIKASI", "MENUNGGU_SETORAN_POKOK", regDate.plusDays(2), null, "PENGURUS", null);
+            createRiwayat(a1, "MENUNGGU_SETORAN_POKOK", "AKTIF", aktDate, null, "PENGURUS", null);
+
+            createSimpanan(a1, "POKOK", 100000L, LocalDate.of(2023, 1, 15), null);
+            createSimpanan(a1, "WAJIB", 25000L, LocalDate.of(2023, 2, 10), "2023-02");
+            createSimpanan(a1, "WAJIB", 25000L, LocalDate.of(2023, 6, 10), "2023-06");
+            createSimpanan(a1, "WAJIB", 25000L, LocalDate.of(2023, 12, 10), "2023-12");
+            createSimpanan(a1, "SUKARELA", 200000L, LocalDate.of(2023, 8, 15), null);
+        }
+
+        // 2. ANG0202 - AKTIF sejak Mar 2023
+        if (!anggotaRepository.existsById("ANG0202")
+                && !anggotaRepository.existsByNik("3171202300000002")
+                && !anggotaRepository.existsByEmail("anggota2023.2@example.com")) {
+            LocalDateTime regDate = LocalDateTime.of(2023, 3, 5, 9, 0);
+            LocalDateTime aktDate = LocalDateTime.of(2023, 3, 10, 10, 0);
+            Anggota a2 = anggotaRepository.save(Anggota.builder()
+                    .id("ANG0202")
+                    .nomorAnggota("KOP-2023-0002")
+                    .nama("Ratna Anggota 2023")
+                    .nik("3171202300000002")
+                    .email("anggota2023.2@example.com")
+                    .telepon("081220230002")
+                    .alamat("Jl. Koperasi Raya No. 2, Desa Makmur")
+                    .tanggalDaftar(regDate)
+                    .tanggalAktivasi(aktDate)
+                    .statusKeanggotaan("AKTIF")
+                    .createdAt(regDate)
+                    .updatedAt(aktDate)
+                    .build());
+
+            createRiwayat(a2, null, "MENUNGGU_VERIFIKASI", regDate, null, "PENGURUS", null);
+            createRiwayat(a2, "MENUNGGU_VERIFIKASI", "MENUNGGU_SETORAN_POKOK", regDate.plusDays(2), null, "PENGURUS", null);
+            createRiwayat(a2, "MENUNGGU_SETORAN_POKOK", "AKTIF", aktDate, null, "PENGURUS", null);
+
+            createSimpanan(a2, "POKOK", 150000L, LocalDate.of(2023, 3, 10), null);
+            createSimpanan(a2, "WAJIB", 30000L, LocalDate.of(2023, 4, 10), "2023-04");
+            createSimpanan(a2, "WAJIB", 30000L, LocalDate.of(2023, 7, 10), "2023-07");
+            createSimpanan(a2, "WAJIB", 30000L, LocalDate.of(2023, 11, 10), "2023-11");
+            createSimpanan(a2, "SUKARELA", 350000L, LocalDate.of(2023, 10, 20), null);
+        }
+
+        // 3. ANG0203 - Aktif Feb 2023 lalu KELUAR Jun 2024 (tetap berhak dihitung SHU 2023, tidak dibuatkan simpanan saat bagikan)
+        if (!anggotaRepository.existsById("ANG0203")
+                && !anggotaRepository.existsByNik("3171202300000003")
+                && !anggotaRepository.existsByEmail("anggota2023.3@example.com")) {
+            LocalDateTime regDate = LocalDateTime.of(2023, 2, 1, 9, 0);
+            LocalDateTime aktDate = LocalDateTime.of(2023, 2, 5, 11, 0);
+            LocalDateTime keluarDate = LocalDateTime.of(2024, 6, 1, 14, 0);
+            Anggota a3 = anggotaRepository.save(Anggota.builder()
+                    .id("ANG0203")
+                    .nomorAnggota("KOP-2023-0003")
+                    .nama("Darmawan Ex-Anggota 2023")
+                    .nik("3171202300000003")
+                    .email("anggota2023.3@example.com")
+                    .telepon("081220230003")
+                    .alamat("Jl. Koperasi Raya No. 3, Desa Makmur")
+                    .tanggalDaftar(regDate)
+                    .tanggalAktivasi(aktDate)
+                    .statusKeanggotaan("KELUAR")
+                    .createdAt(regDate)
+                    .updatedAt(keluarDate)
+                    .build());
+
+            createRiwayat(a3, null, "MENUNGGU_VERIFIKASI", regDate, null, "PENGURUS", null);
+            createRiwayat(a3, "MENUNGGU_VERIFIKASI", "MENUNGGU_SETORAN_POKOK", regDate.plusDays(2), null, "PENGURUS", null);
+            createRiwayat(a3, "MENUNGGU_SETORAN_POKOK", "AKTIF", aktDate, null, "PENGURUS", null);
+            createRiwayat(a3, "AKTIF", "KELUAR", keluarDate, "Mengundurkan diri setelah tahun buku 2023", "PENGURUS", null);
+
+            createSimpanan(a3, "POKOK", 100000L, LocalDate.of(2023, 2, 5), null);
+            createSimpanan(a3, "WAJIB", 20000L, LocalDate.of(2023, 3, 12), "2023-03");
+            createSimpanan(a3, "WAJIB", 20000L, LocalDate.of(2023, 5, 12), "2023-05");
+        }
+    }
+
+    private int getNextSeqFromIds(List<String> ids, String prefix) {
+        int maxId = 0;
+        if (ids != null) {
+            for (String id : ids) {
+                if (id != null && id.startsWith(prefix)) {
+                    try {
+                        int num = Integer.parseInt(id.substring(prefix.length()));
+                        if (num > maxId) {
+                            maxId = num;
+                        }
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        }
+        return maxId + 1;
     }
 }
 
