@@ -17,5 +17,33 @@ services:
       timeout: 5s
       retries: 5
 
+  sikd1-prometheus:
+    image: prom/prometheus:latest
+    container_name: sikd1-prometheus
+    ports:
+      - "19090:9090"
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - sikd1-prometheus-data:/prometheus
+
+  sikd1-grafana:
+    image: grafana/grafana:latest
+    container_name: sikd1-grafana
+    ports:
+      - "13000:3000"
+    restart: unless-stopped
+    depends_on:
+      - sikd1-prometheus
+    volumes:
+      - sikd1-grafana-data:/var/lib/grafana
+
 volumes:
   sikd1-postgres-data:
+    driver: local
+  sikd1-prometheus-data:
+    driver: local
+  sikd1-grafana-data:
+    driver: local
