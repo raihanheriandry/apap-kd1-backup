@@ -1,6 +1,6 @@
 # GitLab CI/CD Pipeline for SIKopDes KD1 Backend (Spring Boot)
 # PBI-BE-D1: CI/CD Service KD1 Keanggotaan BE + Database Setup
-# Mengikuti pola Buildah + Docker Hub + SSH Deploy (AWS Academy EC2)
+# Strategi Deployment: Blue-Green Deployment via Nginx (sikd1_proxy) + Healthcheck + Auto-Rollback
 
 stages:
   - test
@@ -29,7 +29,7 @@ test:
   before_script:
     - sed -i 's/\r$//' gradlew && chmod +x gradlew
   script:
-    - ./gradlew --no-daemon test jacocoTestReport
+    - ./gradlew --no-daemon test jacocoTestReport jacocoTestCoverageVerification
     - |
       awk -F"," 'NR>1 { instructions += $4 + $5; covered += $5 } END { if (instructions > 0) printf("JaCoCo Instruction Coverage: %.2f%%\n", 100*covered/instructions) }' build/reports/jacoco/test/jacocoTestReport.csv || true
   coverage: '/JaCoCo Instruction Coverage: \d+\.\d+%/'
@@ -69,20 +69,54 @@ deploy:
       KD1_PORT_VAL="${KD1_PORT:-8081}"
       SSH_PORT_VAL="${SSH_PORT:-22}"
       ssh -T -o StrictHostKeyChecking=no -p "$SSH_PORT_VAL" -i "$SSH_PRIVATE_KEY" "$SSH_USER@$SSH_HOST" << EOF
-      set -e
+      set -euo pipefail
+
+      DEPLOY_DIR="\$HOME/sikopdes-kd1"
+      NGINX_DIR="\$DEPLOY_DIR/nginx"
+      PROXY_CONTAINER="sikd1_proxy"
+      APP_BASE='$KD1_CONTAINER_NAME'
+      IMAGE='$KD1_IMAGE'
 
       docker network inspect '$DOCKER_NETWORK' > /dev/null
+      docker inspect -f '{{.State.Running}}' "\$PROXY_CONTAINER" | grep -q true || {
+        echo "ERROR: Nginx Blue-Green proxy (\$PROXY_CONTAINER) tidak berjalan di EC2."
+        exit 1
+      }
+
+      # 1. Tentukan slot aktif saat ini (blue / green) dan slot target baru
+      CURRENT_SLOT="blue"
+      if [ -f "\$NGINX_DIR/active-slot" ]; then
+        CURRENT_SLOT=\$(tr -d '[:space:]' < "\$NGINX_DIR/active-slot")
+      fi
+
+      if [ "\$CURRENT_SLOT" = "blue" ]; then
+        NEXT_SLOT="green"
+        OLD_SLOT="blue"
+      else
+        NEXT_SLOT="blue"
+        OLD_SLOT="green"
+      fi
+
+      NEW_CONTAINER="\${APP_BASE}-\${NEXT_SLOT}"
+      OLD_CONTAINER="\${APP_BASE}-\${OLD_SLOT}"
+
+      echo "=== Blue-Green Deployment KD1 ==="
+      echo "Slot aktif saat ini : \$OLD_SLOT (\$OLD_CONTAINER)"
+      echo "Slot target baru    : \$NEXT_SLOT (\$NEW_CONTAINER)"
+      echo "Image baru          : \$IMAGE"
+
+      # 2. Pull image baru
       printf '%s' '$(escape "$DOCKERHUB_PASSWORD")' | docker login docker.io -u '$DOCKERHUB_USERNAME' --password-stdin
+      docker pull "\$IMAGE"
 
-      docker container rm -f '$KD1_CONTAINER_NAME' || true
-      docker image rm \$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter reference='$DOCKERHUB_USERNAME/$KD1_CONTAINER_NAME:*') || true
+      # 3. Bersihkan sisa container di slot target jika ada, lalu jalankan container baru
+      docker container rm -f "\$NEW_CONTAINER" 2>/dev/null || true
 
-      docker run --detach --pull always \
-        --name '$KD1_CONTAINER_NAME' \
+      docker run --detach \
+        --name "\$NEW_CONTAINER" \
         --restart unless-stopped \
         --network '$DOCKER_NETWORK' \
-        --publish '$KD1_PORT_VAL:$KD1_PORT_VAL' \
-        --env SERVER_PORT='$KD1_PORT_VAL' \
+        --env SERVER_PORT=8081 \
         --env SPRING_PROFILES_ACTIVE=prod \
         --env JAVA_TOOL_OPTIONS='-XX:MaxRAMPercentage=60.0' \
         --env DB_URL='$(escape "$DB_URL")' \
@@ -95,7 +129,66 @@ deploy:
         --env KD3_BASE_URL='$(escape "$KD3_BASE_URL")' \
         --env KD4_BASE_URL='$(escape "$KD4_BASE_URL")' \
         --env KD5_BASE_URL='$(escape "$KD5_BASE_URL")' \
-        '$KD1_IMAGE'
+        "\$IMAGE"
+
+      # 4. Healthcheck container baru (/actuator/health) sebelum switch traffic
+      echo "Menunggu healthcheck \$NEW_CONTAINER..."
+      HEALTHY=false
+      for i in \$(seq 1 24); do
+        if docker exec "\$PROXY_CONTAINER" wget -qO- "http://\${NEW_CONTAINER}:8081/actuator/health" 2>/dev/null | grep -q '"status":"UP"'; then
+          HEALTHY=true
+          echo "Container \$NEW_CONTAINER SEHAT pada percobaan ke-\$i."
+          break
+        fi
+        sleep 5
+      done
+
+      if [ "\$HEALTHY" != "true" ]; then
+        echo "ERROR: Container \$NEW_CONTAINER gagal sehat! Auto-rollback: trafik tetap di slot \$OLD_SLOT."
+        docker logs --tail 80 "\$NEW_CONTAINER" || true
+        docker container rm -f "\$NEW_CONTAINER" || true
+        exit 1
+      fi
+
+      # 5. Cutover zero-downtime melalui reload Nginx
+      cp "\$NGINX_DIR/active-upstream.conf" "\$NGINX_DIR/active-upstream.conf.bak" 2>/dev/null || true
+      printf 'set \$kd1_active_backend "%s:8081";\nadd_header X-Deployment-Slot "%s" always;\n' "\$NEW_CONTAINER" "\$NEXT_SLOT" > "\$NGINX_DIR/active-upstream.conf.tmp"
+      mv "\$NGINX_DIR/active-upstream.conf.tmp" "\$NGINX_DIR/active-upstream.conf"
+
+      if ! docker exec "\$PROXY_CONTAINER" nginx -t || ! docker exec "\$PROXY_CONTAINER" nginx -s reload; then
+        echo "ERROR: Reload Nginx gagal! Rollback upstream ke slot \$OLD_SLOT."
+        mv "\$NGINX_DIR/active-upstream.conf.bak" "\$NGINX_DIR/active-upstream.conf" || true
+        docker exec "\$PROXY_CONTAINER" nginx -s reload || true
+        docker container rm -f "\$NEW_CONTAINER" || true
+        exit 1
+      fi
+
+      # 6. Verifikasi trafik publik/proxy setelah cutover
+      sleep 2
+      if ! docker exec "\$PROXY_CONTAINER" wget -qO- "http://127.0.0.1:8081/actuator/health" 2>/dev/null | grep -q '"status":"UP"'; then
+        echo "ERROR: Verifikasi proxy pasca-cutover gagal! Rollback ke slot \$OLD_SLOT."
+        mv "\$NGINX_DIR/active-upstream.conf.bak" "\$NGINX_DIR/active-upstream.conf" || true
+        docker exec "\$PROXY_CONTAINER" nginx -s reload || true
+        docker container rm -f "\$NEW_CONTAINER" || true
+        exit 1
+      fi
+
+      # 7. Finalisasi: catat slot baru, drain 3 detik, hentikan slot lama, bersihkan image lama
+      echo "\$NEXT_SLOT" > "\$NGINX_DIR/active-slot"
+      rm -f "\$NGINX_DIR/active-upstream.conf.bak"
+
+      echo "Cutover sukses ke slot \$NEXT_SLOT. Menghentikan container lama (\$OLD_CONTAINER)..."
+      sleep 3
+      docker container rm -f "\$OLD_CONTAINER" 2>/dev/null || true
+      docker container rm -f "\$APP_BASE" 2>/dev/null || true
+
+      for img in \$(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter reference='$DOCKERHUB_USERNAME/$KD1_CONTAINER_NAME:*'); do
+        if [ "\$img" != "\$IMAGE" ] && [ "docker.io/\$img" != "\$IMAGE" ]; then
+          docker image rm "\$img" || true
+        fi
+      done
+
+      echo "Blue-Green deployment selesai! Slot aktif sekarang: \$NEXT_SLOT (\$NEW_CONTAINER)."
       EOF
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"'
