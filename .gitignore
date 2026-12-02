@@ -36,3 +36,8 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### JMeter Output & Reports ###
+jmeter/results/
+*.jtl
+jmeter.log
