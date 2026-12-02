@@ -68,6 +68,7 @@ deploy:
       escape() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
       KD1_PORT_VAL="${KD1_PORT:-8081}"
       SSH_PORT_VAL="${SSH_PORT:-22}"
+      ALLOWED_ORIGINS_VAL="${ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://3.234.99.17:5173,http://3.234.99.17}"
       ssh -T -o StrictHostKeyChecking=no -p "$SSH_PORT_VAL" -i "$SSH_PRIVATE_KEY" "$SSH_USER@$SSH_HOST" << EOF
       set -euo pipefail
 
@@ -124,7 +125,7 @@ deploy:
         --env DB_PASSWORD='$(escape "$DB_PASSWORD")' \
         --env JWT_SECRET='$(escape "$JWT_SECRET")' \
         --env API_KEY='$(escape "$API_KEY")' \
-        --env ALLOWED_ORIGINS='$(escape "$ALLOWED_ORIGINS")' \
+        --env ALLOWED_ORIGINS='$(escape "$ALLOWED_ORIGINS_VAL")' \
         --env KD2_BASE_URL='$(escape "$KD2_BASE_URL")' \
         --env KD3_BASE_URL='$(escape "$KD3_BASE_URL")' \
         --env KD4_BASE_URL='$(escape "$KD4_BASE_URL")' \
