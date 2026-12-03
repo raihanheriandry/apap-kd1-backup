@@ -168,4 +168,43 @@ public class KepatuhanServiceTest {
         assertEquals("PKP0002", savedRiwayat.getPemeriksaan().getId());
         verify(externalClientService, times(1)).notifyBekukanPlafon(eq("ANG0001"), anyString());
     }
+
+    @Test
+    @DisplayName("getKepatuhanData & executeComplianceJob: Remaining branch coverage")
+    void testKepatuhanRemainingBranches() {
+        Anggota aNullAktivasi = Anggota.builder().id("ANG0003").nama("Null Akt").statusKeanggotaan("AKTIF").tanggalAktivasi(null).build();
+        Anggota aPatuh = Anggota.builder().id("ANG0004").nama("Patuh").statusKeanggotaan("AKTIF").tanggalAktivasi(LocalDateTime.now().minusMonths(6)).build();
+
+        // Blank bulanAcuanStr + null tanggalAktivasi
+        when(anggotaRepository.findByStatusKeanggotaan(eq("AKTIF"), any(Sort.class)))
+                .thenReturn(List.of(aNullAktivasi));
+        when(anggotaRepository.findByStatusKeanggotaan(eq("NONAKTIF"), any(Sort.class)))
+                .thenReturn(Collections.emptyList());
+        when(pemeriksaanKepatuhanRepository.findTop5ByOrderByWaktuEksekusiDesc())
+                .thenReturn(Collections.emptyList());
+        when(simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriodeAndStatus(anyString(), eq("WAJIB"), anyString(), eq("AKTIF")))
+                .thenReturn(true);
+
+        KepatuhanResponse blankRes = kepatuhanService.getKepatuhanData("   ");
+        assertEquals("BELUM_DIEVALUASI", blankRes.getDaftarAnggota().get(0).getHasilKepatuhan());
+
+        // executeComplianceJob: null aktivasi, after startOfP1 (anggota2), patuh (all paid), menunggak (anggota1), plus ID gen edge cases
+        when(anggotaRepository.findByStatusKeanggotaan(eq("AKTIF"), any(Sort.class)))
+                .thenReturn(List.of(aNullAktivasi, anggota2, aPatuh, anggota1));
+        when(pemeriksaanKepatuhanRepository.findLatestPemeriksaanIds())
+                .thenReturn(java.util.Arrays.asList(null, "XXX", "PKPbad", "PKP0005", "PKP0002"));
+        when(riwayatStatusAnggotaRepository.findLatestRiwayatIds())
+                .thenReturn(java.util.Arrays.asList(null, "XXX", "RSTbad", "RST0005", "RST0002"));
+        when(pemeriksaanKepatuhanRepository.save(any(PemeriksaanKepatuhan.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        when(simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriodeAndStatus(eq("ANG0004"), eq("WAJIB"), anyString(), eq("AKTIF")))
+                .thenReturn(true);
+        when(simpananRepository.existsByAnggota_IdAndJenisSimpananAndPeriodeAndStatus(eq("ANG0001"), eq("WAJIB"), anyString(), eq("AKTIF")))
+                .thenReturn(false);
+
+        PemeriksaanKepatuhan res = kepatuhanService.executeComplianceJob();
+        assertEquals("PKP0006", res.getId());
+        assertEquals(2, res.getJumlahDiperiksa());
+        assertEquals(1, res.getJumlahDinonaktifkan());
+    }
 }

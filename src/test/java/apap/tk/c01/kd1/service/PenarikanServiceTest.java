@@ -26,9 +26,15 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -226,5 +232,101 @@ public class PenarikanServiceTest {
         when(simpananRepository.sumSimpananByAnggotaIdAndJenis("ANG0001", "SUKARELA")).thenReturn(50000L);
         when(penarikanSimpananRepository.sumPenarikanBerhasilByAnggotaId("ANG0001")).thenReturn(20000L);
         assertThrows(ConflictException.class, () -> penarikanService.debitSukarelaInternal("ANG0001", req));
+    }
+
+    @Test
+    @DisplayName("PenarikanService: Remaining Specification, null, and validation branches")
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void testPenarikanRemainingBranches() {
+        // Null sums in getSaldoSukarela
+        when(anggotaRepository.existsById("ANG0001")).thenReturn(true);
+        when(simpananRepository.sumSimpananByAnggotaIdAndJenis("ANG0001", "SUKARELA")).thenReturn(null);
+        when(penarikanSimpananRepository.sumPenarikanBerhasilByAnggotaId("ANG0001")).thenReturn(null);
+        assertEquals(0L, penarikanService.getSaldoSukarela("ANG0001").getSaldo());
+
+        // Execute Specification lambda for all filter combos + null anggota in mapToResponse
+        Root<PenarikanSimpanan> root = mock(Root.class);
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
+        CriteriaBuilder cb = mock(CriteriaBuilder.class);
+        Path path = mock(Path.class);
+        Predicate pred = mock(Predicate.class);
+
+        when(root.get(anyString())).thenReturn(path);
+        when(path.get(anyString())).thenReturn(path);
+        when(cb.upper(any())).thenReturn(path);
+        when(cb.lower(any())).thenReturn(path);
+        when(cb.equal(any(), any())).thenReturn(pred);
+        when(cb.greaterThanOrEqualTo(any(), any(Comparable.class))).thenReturn(pred);
+        when(cb.lessThanOrEqualTo(any(), any(Comparable.class))).thenReturn(pred);
+        when(cb.like(any(), anyString())).thenReturn(pred);
+        when(cb.or(any(Predicate[].class))).thenReturn(pred);
+        when(cb.and(any(Predicate[].class))).thenReturn(pred);
+
+        PenarikanSimpanan noAnggota = PenarikanSimpanan.builder().id("TRK0099").anggota(null).nominal(10L).sumber("MANUAL").status("BERHASIL").build();
+        when(penarikanSimpananRepository.findAll(any(Specification.class), any(Sort.class))).thenAnswer(inv -> {
+            Specification<PenarikanSimpanan> spec = inv.getArgument(0);
+            spec.toPredicate(root, query, cb);
+            return List.of(penarikan, noAnggota);
+        });
+
+        List<PenarikanResponse> res = penarikanService.getAllPenarikan("MANUAL", "BERHASIL", LocalDate.now().minusDays(1), LocalDate.now(), "budi", "ANG0001");
+        assertNull(res.get(1).getAnggotaId());
+        penarikanService.getAllPenarikan("ALL", "ALL", null, null, "   ", "   ");
+        penarikanService.getAllPenarikan(null, null, null, null, null, null);
+        penarikanService.getAllPenarikan("   ", "   ", null, null, null, null);
+
+        // createPenarikanManual: not found, nominal null / <= 0, tanggal null (default), future tanggal, ID generation
+        when(anggotaRepository.findById("MISSING")).thenReturn(Optional.empty());
+        CreatePenarikanRequest req = new CreatePenarikanRequest();
+        req.setAnggotaId("MISSING");
+        assertThrows(ResourceNotFoundException.class, () -> penarikanService.createPenarikanManual(req));
+
+        when(anggotaRepository.findById("ANG0001")).thenReturn(Optional.of(anggota));
+        req.setAnggotaId("ANG0001");
+        req.setNominal(null);
+        assertThrows(BadRequestException.class, () -> penarikanService.createPenarikanManual(req));
+        req.setNominal(0L);
+        assertThrows(BadRequestException.class, () -> penarikanService.createPenarikanManual(req));
+
+        req.setNominal(10000L);
+        req.setTanggal(LocalDateTime.now().plusHours(2));
+        assertThrows(BadRequestException.class, () -> penarikanService.createPenarikanManual(req));
+
+        // Null tanggal defaults to now + ID gen edge cases
+        req.setTanggal(null);
+        when(simpananRepository.sumSimpananByAnggotaIdAndJenis("ANG0001", "SUKARELA")).thenReturn(100000L);
+        when(penarikanSimpananRepository.sumPenarikanBerhasilByAnggotaId("ANG0001")).thenReturn(0L);
+        when(penarikanSimpananRepository.findLatestPenarikanIds()).thenReturn(Arrays.asList(null, "XXX", "TRKbad", "TRK0005", "TRK0002"));
+        when(penarikanSimpananRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        assertEquals("TRK0006", penarikanService.createPenarikanManual(req).getId());
+
+        // debitSukarelaInternal: blank referensiId, not found, DITOLAK, null nominal
+        DebitSukarelaRequest dreq = new DebitSukarelaRequest();
+        dreq.setReferensiId("   ");
+        dreq.setNominal(1000L);
+        assertThrows(ResourceNotFoundException.class, () -> penarikanService.debitSukarelaInternal("MISSING", dreq));
+
+        Anggota ditolak = Anggota.builder().id("ANG_D").statusKeanggotaan("DITOLAK").build();
+        when(anggotaRepository.findById("ANG_D")).thenReturn(Optional.of(ditolak));
+        assertThrows(ConflictException.class, () -> penarikanService.debitSukarelaInternal("ANG_D", dreq));
+
+        dreq.setNominal(null);
+        assertThrows(BadRequestException.class, () -> penarikanService.debitSukarelaInternal("ANG0001", dreq));
+
+        // batalDebitInternal: not found, null request, null alasan, blank alasan
+        when(penarikanSimpananRepository.findById("MISSING")).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> penarikanService.batalDebitInternal("MISSING", null));
+
+        PenarikanSimpanan p1 = PenarikanSimpanan.builder().id("TRK0101").anggota(anggota).sumber("LAYANAN").status("BERHASIL").build();
+        when(penarikanSimpananRepository.findById("TRK0101")).thenReturn(Optional.of(p1));
+        assertEquals("Dibatalkan oleh sistem KD5", penarikanService.batalDebitInternal("TRK0101", null).getAlasanBatal());
+
+        p1.setStatus("BERHASIL");
+        assertEquals("Dibatalkan oleh sistem KD5", penarikanService.batalDebitInternal("TRK0101", new BatalDebitRequest()).getAlasanBatal());
+
+        p1.setStatus("BERHASIL");
+        BatalDebitRequest blankBatal = new BatalDebitRequest();
+        blankBatal.setAlasan("  ");
+        assertEquals("Dibatalkan oleh sistem KD5", penarikanService.batalDebitInternal("TRK0101", blankBatal).getAlasanBatal());
     }
 }

@@ -17,6 +17,13 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -131,5 +138,42 @@ public class RiwayatStatusServiceTest {
         when(riwayatStatusAnggotaRepository.findById("RST9999")).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> riwayatStatusService.getRiwayatById("RST9999"));
+    }
+
+    @Test
+    @DisplayName("getAllRiwayat: Execute Specification lambda for all filter combinations")
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void testGetAllRiwayat_SpecificationPredicates() {
+        Root<RiwayatStatusAnggota> root = mock(Root.class);
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
+        CriteriaBuilder cb = mock(CriteriaBuilder.class);
+        Path path = mock(Path.class);
+        Join join = mock(Join.class);
+        Predicate pred = mock(Predicate.class);
+
+        when(root.get(anyString())).thenReturn(path);
+        when(path.get(anyString())).thenReturn(path);
+        when(root.join(anyString(), any(JoinType.class))).thenReturn(join);
+        when(join.get(anyString())).thenReturn(path);
+        when(cb.lower(any())).thenReturn(path);
+        when(cb.equal(any(), any())).thenReturn(pred);
+        when(cb.greaterThanOrEqualTo(any(), any(Comparable.class))).thenReturn(pred);
+        when(cb.lessThanOrEqualTo(any(), any(Comparable.class))).thenReturn(pred);
+        when(cb.like(any(), anyString())).thenReturn(pred);
+        when(cb.or(any(Predicate[].class))).thenReturn(pred);
+        when(cb.and(any(Predicate[].class))).thenReturn(pred);
+
+        when(riwayatStatusAnggotaRepository.findAll(any(Specification.class), any(Sort.class))).thenAnswer(inv -> {
+            Specification<RiwayatStatusAnggota> spec = inv.getArgument(0);
+            spec.toPredicate(root, query, cb);
+            return List.of(riwayat);
+        });
+
+        riwayatStatusService.getAllRiwayat("budi", "AKTIF", LocalDate.now().minusDays(2), LocalDate.now(), "ANG0001");
+        riwayatStatusService.getAllRiwayat("   ", "   ", null, null, "   ");
+        riwayatStatusService.getAllRiwayat(null, "ALL", null, null, null);
+        riwayatStatusService.getAllRiwayat(null, null, null, null, null);
+
+        verify(cb, atLeastOnce()).like(any(), anyString());
     }
 }

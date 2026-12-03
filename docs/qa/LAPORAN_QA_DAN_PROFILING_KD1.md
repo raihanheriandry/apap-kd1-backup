@@ -8,13 +8,15 @@ Dokumen ini merangkum seluruh bukti pengujian **Quality Assurance (QA)**, **Plat
 
 | Repositori | Framework & CI/CD | Cakupan Pengujian | Status |
 | :--- | :--- | :--- | :---: |
-| **Backend (`kd1-be`)** | JUnit 5 + Spring Security Test + JaCoCo `0.8.13` ([`.gitlab-ci.yml`](../../.gitlab-ci.yml)) | 16 berkas test (Service, Seeder, Auth/Security, Endpoint Tahap 1–4) | **PASS** |
+| **Backend (`kd1-be`)** | JUnit 5 + Spring Security Test + JaCoCo `0.8.13` ([`.gitlab-ci.yml`](../../.gitlab-ci.yml)) | 19 berkas test / 180 test (Service, Controller, Exception, Seeder, Auth/Security, Endpoint Tahap 1–4) | **PASS** |
 | **Frontend (`kd1-fe`)** | Vitest + Vue Test Utils | 8 berkas spec (`App`, `auth`, `LoginView`, `Simpanan`, `Penarikan`, `TutupBuku`, `kd1-foundation`, `kd2`) | **PASS** |
 
-**Hasil JaCoCo Coverage (`kd1-be`, threshold verifikasi CI/CD ≥ 80%):**
-* **Instruction Coverage**: **`81.47%`** (`7,349 / 9,021`)
-* **Line Coverage**: **`85.76%`** (`1,729 / 2,016`)
-* **Branch Coverage**: **`60.61%`** (`620 / 1,023`)
+**Hasil JaCoCo Coverage (`kd1-be`, threshold verifikasi CI/CD ≥ 80% untuk Instruction, Branch, dan Line):**
+* **Instruction Coverage**: **`99.69%`** (`8,993 / 9,021`)
+* **Branch Coverage**: **`98.14%`** (`1,004 / 1,023`)
+* **Line Coverage**: **`99.70%`** (`2,010 / 2,016`)
+
+![Laporan JaCoCo Code Coverage](./images/SS-jacoco-coverage.png)
 
 ---
 

@@ -234,4 +234,125 @@ public class AkunServiceTest {
         akunService.deleteAkun("AKN0002");
         assertFalse(akunAnggota.getIsAktif());
     }
+
+    @Test
+    @DisplayName("createAkun & updateAkun & deleteAkun: Remaining branch coverage")
+    void testAkunRemainingBranches() {
+        // createAkun: username null, password null, password < 8
+        CreateAkunRequest req = new CreateAkunRequest();
+        req.setRole(Role.PENGURUS);
+        req.setUsername(null);
+        assertThrows(BadRequestException.class, () -> akunService.createAkun(req));
+
+        req.setUsername("pengurus1");
+        when(akunRepository.existsByUsername("pengurus1")).thenReturn(false);
+        req.setPassword(null);
+        assertThrows(BadRequestException.class, () -> akunService.createAkun(req));
+        req.setPassword("short");
+        assertThrows(BadRequestException.class, () -> akunService.createAkun(req));
+
+        // PENGURUS with anggotaId, geraiId, gudangId -> 400; blank ones -> ok
+        req.setPassword("password123");
+        req.setNama("Pengurus 1");
+        req.setAnggotaId("ANG0001");
+        assertThrows(BadRequestException.class, () -> akunService.createAkun(req));
+        req.setAnggotaId("   ");
+        req.setGeraiId("GR001");
+        assertThrows(BadRequestException.class, () -> akunService.createAkun(req));
+        req.setGeraiId("   ");
+        req.setGudangId("GD001");
+        assertThrows(BadRequestException.class, () -> akunService.createAkun(req));
+
+        // PENGURUS success with blank optional IDs and null maxId
+        req.setGudangId("   ");
+        when(akunRepository.findMaxIdNumber()).thenReturn(null);
+        when(passwordEncoder.encode("password123")).thenReturn("hash");
+        when(akunRepository.save(any(Akun.class))).thenAnswer(i -> i.getArgument(0));
+        AkunResponse pengRes = akunService.createAkun(req);
+        assertEquals("AKN0001", pengRes.getId());
+
+        // ANGGOTA: null/blank anggotaId, not found, DITOLAK, KELUAR, duplicate anggotaId
+        CreateAkunRequest angReq = new CreateAkunRequest();
+        angReq.setRole(Role.ANGGOTA);
+        angReq.setUsername("ang1");
+        angReq.setPassword("password123");
+        angReq.setNama("Ang");
+        when(akunRepository.existsByUsername("ang1")).thenReturn(false);
+        angReq.setAnggotaId(null);
+        assertThrows(BadRequestException.class, () -> akunService.createAkun(angReq));
+        angReq.setAnggotaId("  ");
+        assertThrows(BadRequestException.class, () -> akunService.createAkun(angReq));
+
+        angReq.setAnggotaId("MISSING");
+        when(anggotaRepository.findById("MISSING")).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> akunService.createAkun(angReq));
+
+        Anggota ditolak = Anggota.builder().id("ANG_D").statusKeanggotaan("DITOLAK").build();
+        when(anggotaRepository.findById("ANG_D")).thenReturn(Optional.of(ditolak));
+        angReq.setAnggotaId("ANG_D");
+        assertThrows(BadRequestException.class, () -> akunService.createAkun(angReq));
+
+        Anggota keluar = Anggota.builder().id("ANG_K").statusKeanggotaan("KELUAR").build();
+        when(anggotaRepository.findById("ANG_K")).thenReturn(Optional.of(keluar));
+        angReq.setAnggotaId("ANG_K");
+        assertThrows(BadRequestException.class, () -> akunService.createAkun(angReq));
+
+        when(anggotaRepository.findById("ANG0001")).thenReturn(Optional.of(anggota));
+        when(akunRepository.existsByAnggotaId("ANG0001")).thenReturn(true);
+        angReq.setAnggotaId("ANG0001");
+        assertThrows(BadRequestException.class, () -> akunService.createAkun(angReq));
+
+        // KASIR / PETUGAS_GUDANG with blank IDs
+        CreateAkunRequest kasirBlank = new CreateAkunRequest();
+        kasirBlank.setRole(Role.KASIR);
+        kasirBlank.setUsername("k2");
+        kasirBlank.setPassword("password123");
+        kasirBlank.setGeraiId("   ");
+        when(akunRepository.existsByUsername("k2")).thenReturn(false);
+        assertThrows(BadRequestException.class, () -> akunService.createAkun(kasirBlank));
+
+        CreateAkunRequest gudangBlank = new CreateAkunRequest();
+        gudangBlank.setRole(Role.PETUGAS_GUDANG);
+        gudangBlank.setUsername("g2");
+        gudangBlank.setPassword("password123");
+        gudangBlank.setGudangId("   ");
+        when(akunRepository.existsByUsername("g2")).thenReturn(false);
+        assertThrows(BadRequestException.class, () -> akunService.createAkun(gudangBlank));
+
+        // updateAkun: not found, blank fields, isAktif=false, isAktif=true on ADMIN / ANGGOTA-no-id / ANGGOTA-missing / ANGGOTA-AKTIF / ANGGOTA-DITOLAK
+        when(akunRepository.findById("MISSING")).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> akunService.updateAkun("MISSING", new UpdateAkunRequest()));
+        assertThrows(ResourceNotFoundException.class, () -> akunService.deleteAkun("MISSING"));
+
+        when(akunRepository.findById("AKN0002")).thenReturn(Optional.of(akunAnggota));
+        UpdateAkunRequest blankUpd = new UpdateAkunRequest();
+        blankUpd.setNama("  ");
+        blankUpd.setPassword("  ");
+        blankUpd.setGeraiId("  ");
+        blankUpd.setGudangId("  ");
+        blankUpd.setIsAktif(false);
+        assertFalse(akunService.updateAkun("AKN0002", blankUpd).getIsAktif());
+
+        // Re-activate ANGGOTA with status AKTIF
+        when(anggotaRepository.findById("ANG0001")).thenReturn(Optional.of(anggota));
+        UpdateAkunRequest actReq = new UpdateAkunRequest();
+        actReq.setIsAktif(true);
+        assertTrue(akunService.updateAkun("AKN0002", actReq).getIsAktif());
+
+        // Re-activate ANGGOTA with status DITOLAK -> 400
+        when(anggotaRepository.findById("ANG0001")).thenReturn(Optional.of(ditolak));
+        assertThrows(BadRequestException.class, () -> akunService.updateAkun("AKN0002", actReq));
+
+        // Re-activate ANGGOTA when anggota entity missing
+        when(anggotaRepository.findById("ANG0001")).thenReturn(Optional.empty());
+        assertTrue(akunService.updateAkun("AKN0002", actReq).getIsAktif());
+
+        // Re-activate ANGGOTA with null anggotaId and ADMIN role
+        Akun angNoId = Akun.builder().id("AKN0090").role(Role.ANGGOTA).anggotaId(null).isAktif(false).build();
+        when(akunRepository.findById("AKN0090")).thenReturn(Optional.of(angNoId));
+        assertTrue(akunService.updateAkun("AKN0090", actReq).getIsAktif());
+
+        when(akunRepository.findById("AKN0001")).thenReturn(Optional.of(akunAdmin));
+        assertTrue(akunService.updateAkun("AKN0001", actReq).getIsAktif());
+    }
 }

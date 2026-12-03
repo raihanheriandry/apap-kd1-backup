@@ -114,4 +114,44 @@ public class StatistikServiceTest {
             assertEquals("KUARTALAN", response.getPeriodeType());
         }
     }
+
+    @Test
+    @DisplayName("getStatistik: Remaining filter, null, catch, and jenis/status branches")
+    void testGetStatistik_AllRemainingBranches() {
+        Anggota aNullDaftar = Anggota.builder().id("ANG0002").tanggalDaftar(null).statusKeanggotaan("AKTIF").build();
+        Anggota aBefore = Anggota.builder().id("ANG0003").tanggalDaftar(LocalDateTime.of(2025, 1, 1, 0, 0)).statusKeanggotaan("AKTIF").build();
+        Anggota aAfter = Anggota.builder().id("ANG0004").tanggalDaftar(LocalDateTime.of(2027, 1, 1, 0, 0)).statusKeanggotaan("AKTIF").build();
+
+        Simpanan sSukarela = Simpanan.builder().id("SMP0003").jenisSimpanan("SUKARELA").nominal(75000L)
+                .tanggalSetor(LocalDate.of(2026, 5, 15)).status("AKTIF").build();
+        Simpanan sOtherJenis = Simpanan.builder().id("SMP0004").jenisSimpanan("LAIN").nominal(10000L)
+                .tanggalSetor(LocalDate.of(2026, 5, 15)).status("AKTIF").build();
+        Simpanan sBatal = Simpanan.builder().id("SMP0005").jenisSimpanan("SUKARELA").nominal(50000L)
+                .tanggalSetor(LocalDate.of(2026, 5, 15)).status("DIBATALKAN").build();
+        Simpanan sNullDate = Simpanan.builder().id("SMP0006").jenisSimpanan("WAJIB").nominal(50000L)
+                .tanggalSetor(null).status("AKTIF").build();
+        Simpanan sBefore = Simpanan.builder().id("SMP0007").jenisSimpanan("POKOK").nominal(50000L)
+                .tanggalSetor(LocalDate.of(2025, 1, 1)).status("AKTIF").build();
+        Simpanan sAfter = Simpanan.builder().id("SMP0008").jenisSimpanan("POKOK").nominal(50000L)
+                .tanggalSetor(LocalDate.of(2027, 1, 1)).status("AKTIF").build();
+
+        when(anggotaRepository.findAll()).thenReturn(List.of(anggota1, aNullDaftar, aBefore, aAfter));
+        when(simpananRepository.findAll()).thenReturn(List.of(simpananPokok, simpananWajib, sSukarela, sOtherJenis, sBatal, sNullDate, sBefore, sAfter));
+
+        // Null & blank inputs
+        StatistikResponse rNull = statistikService.getStatistik(null, null, null);
+        assertEquals(LocalDate.now().getYear(), rNull.getTahun());
+        StatistikResponse rBlank = statistikService.getStatistik(2026, "   ", "   ");
+        assertEquals("ALL", rBlank.getPeriodeType());
+
+        // MONTHLY valid + BULANAN invalid month (catch) + BULANAN ALL
+        StatistikResponse rMonthly = statistikService.getStatistik(2026, "MONTHLY", "5");
+        assertEquals(75000L, rMonthly.getTotalSimpananByJenis().get("SUKARELA"));
+        assertNotNull(statistikService.getStatistik(2026, "BULANAN", "invalid"));
+        assertNotNull(statistikService.getStatistik(2026, "BULANAN", "ALL"));
+
+        // QUARTERLY valid + KUARTALAN ALL
+        assertNotNull(statistikService.getStatistik(2026, "QUARTERLY", "Q2"));
+        assertNotNull(statistikService.getStatistik(2026, "KUARTALAN", "ALL"));
+    }
 }

@@ -10,10 +10,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
+import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -187,5 +190,283 @@ public class ExternalClientServiceTest {
         assertThrows(ServiceUnavailableException.class, () ->
                 externalClientService.getKontribusiTransaksi(2025, List.of("ANG0001"))
         );
+    }
+
+    @Test
+    @DisplayName("Constructors: Null objectMapper fallback")
+    void testNullObjectMapperConstructor() {
+        assertNotNull(new ExternalClientServiceImpl(null));
+    }
+
+    @Test
+    @DisplayName("validateGerai: All edge cases and error branches")
+    void testValidateGerai_EdgeCases() {
+        // Blank response body
+        mockServer.expect(requestTo("http://localhost:8083/api/internal/gerai/GR001"))
+                .andRespond(withSuccess("   ", MediaType.APPLICATION_JSON));
+        assertThrows(BadRequestException.class, () -> externalClientService.validateGerai("GR001"));
+
+        // Null body
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8083/api/internal/gerai/GR001"))
+                .andRespond(withSuccess());
+        assertThrows(BadRequestException.class, () -> externalClientService.validateGerai("GR001"));
+
+        // data is null
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8083/api/internal/gerai/GR001"))
+                .andRespond(withSuccess("{\"data\":null}", MediaType.APPLICATION_JSON));
+        assertThrows(BadRequestException.class, () -> externalClientService.validateGerai("GR001"));
+
+        // Direct JSON without "data", statusAktif false
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8083/api/internal/gerai/GR001"))
+                .andRespond(withSuccess("{\"id\":\"GR001\",\"statusAktif\":false}", MediaType.APPLICATION_JSON));
+        assertThrows(BadRequestException.class, () -> externalClientService.validateGerai("GR001"));
+
+        // statusAktif true and no aktif field
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8083/api/internal/gerai/GR001"))
+                .andRespond(withSuccess("{\"id\":\"GR001\",\"statusAktif\":true}", MediaType.APPLICATION_JSON));
+        assertDoesNotThrow(() -> externalClientService.validateGerai("GR001"));
+
+        // 400 Bad Request -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8083/api/internal/gerai/GR001"))
+                .andRespond(withBadRequest());
+        assertThrows(ServiceUnavailableException.class, () -> externalClientService.validateGerai("GR001"));
+
+        // ResourceAccessException -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8083/api/internal/gerai/GR001"))
+                .andRespond(req -> { throw new ResourceAccessException("Connection refused"); });
+        assertThrows(ServiceUnavailableException.class, () -> externalClientService.validateGerai("GR001"));
+
+        // Invalid JSON -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8083/api/internal/gerai/GR001"))
+                .andRespond(withSuccess("{invalid-json", MediaType.APPLICATION_JSON));
+        assertThrows(ServiceUnavailableException.class, () -> externalClientService.validateGerai("GR001"));
+    }
+
+    @Test
+    @DisplayName("validateGudang: All edge cases and error branches")
+    void testValidateGudang_EdgeCases() {
+        // Blank body
+        mockServer.expect(requestTo("http://localhost:8084/api/internal/gudang/GD001"))
+                .andRespond(withSuccess(" ", MediaType.APPLICATION_JSON));
+        assertThrows(BadRequestException.class, () -> externalClientService.validateGudang("GD001"));
+
+        // Null body
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8084/api/internal/gudang/GD001"))
+                .andRespond(withSuccess());
+        assertThrows(BadRequestException.class, () -> externalClientService.validateGudang("GD001"));
+
+        // data is null
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8084/api/internal/gudang/GD001"))
+                .andRespond(withSuccess("{\"data\":null}", MediaType.APPLICATION_JSON));
+        assertThrows(BadRequestException.class, () -> externalClientService.validateGudang("GD001"));
+
+        // Direct JSON without "data"
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8084/api/internal/gudang/GD001"))
+                .andRespond(withSuccess("{\"id\":\"GD001\"}", MediaType.APPLICATION_JSON));
+        assertDoesNotThrow(() -> externalClientService.validateGudang("GD001"));
+
+        // 400 Bad Request -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8084/api/internal/gudang/GD001"))
+                .andRespond(withBadRequest());
+        assertThrows(ServiceUnavailableException.class, () -> externalClientService.validateGudang("GD001"));
+
+        // 500 -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8084/api/internal/gudang/GD001"))
+                .andRespond(withServerError());
+        assertThrows(ServiceUnavailableException.class, () -> externalClientService.validateGudang("GD001"));
+
+        // ResourceAccessException -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8084/api/internal/gudang/GD001"))
+                .andRespond(req -> { throw new ResourceAccessException("Timeout"); });
+        assertThrows(ServiceUnavailableException.class, () -> externalClientService.validateGudang("GD001"));
+
+        // Invalid JSON -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8084/api/internal/gudang/GD001"))
+                .andRespond(withSuccess("not-json", MediaType.APPLICATION_JSON));
+        assertThrows(ServiceUnavailableException.class, () -> externalClientService.validateGudang("GD001"));
+    }
+
+    @Test
+    @DisplayName("getKd2RingkasanAnggota: Edge cases and error branches")
+    void testGetKd2RingkasanAnggota_EdgeCases() {
+        // Blank body
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/anggota/ANG0001/ringkasan"))
+                .andRespond(withSuccess("  ", MediaType.APPLICATION_JSON));
+        assertEquals(0L, externalClientService.getKd2RingkasanAnggota("ANG0001").getJumlahPinjamanBerjalan());
+
+        // Null body
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/anggota/ANG0001/ringkasan"))
+                .andRespond(withSuccess());
+        assertEquals(0L, externalClientService.getKd2RingkasanAnggota("ANG0001").getJumlahPinjamanBerjalan());
+
+        // data is null
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/anggota/ANG0001/ringkasan"))
+                .andRespond(withSuccess("{\"data\":null}", MediaType.APPLICATION_JSON));
+        assertEquals(0L, externalClientService.getKd2RingkasanAnggota("ANG0001").getJumlahPinjamanBerjalan());
+
+        // Direct JSON without "data"
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/anggota/ANG0001/ringkasan"))
+                .andRespond(withSuccess("{\"jumlahPinjamanBerjalan\":3,\"totalSisaPokok\":1000}", MediaType.APPLICATION_JSON));
+        assertEquals(3L, externalClientService.getKd2RingkasanAnggota("ANG0001").getJumlahPinjamanBerjalan());
+
+        // 500 -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/anggota/ANG0001/ringkasan"))
+                .andRespond(withServerError());
+        assertThrows(ServiceUnavailableException.class, () -> externalClientService.getKd2RingkasanAnggota("ANG0001"));
+
+        // ResourceAccessException -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/anggota/ANG0001/ringkasan"))
+                .andRespond(req -> { throw new ResourceAccessException("Down"); });
+        assertThrows(ServiceUnavailableException.class, () -> externalClientService.getKd2RingkasanAnggota("ANG0001"));
+
+        // Invalid JSON -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/anggota/ANG0001/ringkasan"))
+                .andRespond(withSuccess("{bad", MediaType.APPLICATION_JSON));
+        assertThrows(ServiceUnavailableException.class, () -> externalClientService.getKd2RingkasanAnggota("ANG0001"));
+    }
+
+    @Test
+    @DisplayName("getKd5RingkasanAnggota: Edge cases and error branches")
+    void testGetKd5RingkasanAnggota_EdgeCases() {
+        // Blank body
+        mockServer.expect(requestTo("http://localhost:8085/api/internal/anggota/ANG0001/ringkasan"))
+                .andRespond(withSuccess(" ", MediaType.APPLICATION_JSON));
+        assertEquals(0L, externalClientService.getKd5RingkasanAnggota("ANG0001").getJumlahTagihanTerbuka());
+
+        // Null body
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8085/api/internal/anggota/ANG0001/ringkasan"))
+                .andRespond(withSuccess());
+        assertEquals(0L, externalClientService.getKd5RingkasanAnggota("ANG0001").getJumlahTagihanTerbuka());
+
+        // data is null
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8085/api/internal/anggota/ANG0001/ringkasan"))
+                .andRespond(withSuccess("{\"data\":null}", MediaType.APPLICATION_JSON));
+        assertEquals(0L, externalClientService.getKd5RingkasanAnggota("ANG0001").getJumlahTagihanTerbuka());
+
+        // Direct JSON without "data"
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8085/api/internal/anggota/ANG0001/ringkasan"))
+                .andRespond(withSuccess("{\"jumlahTagihanTerbuka\":4,\"totalSisaTagihan\":500.0}", MediaType.APPLICATION_JSON));
+        assertEquals(4L, externalClientService.getKd5RingkasanAnggota("ANG0001").getJumlahTagihanTerbuka());
+
+        // 404 -> fallback 0
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8085/api/internal/anggota/ANG0001/ringkasan"))
+                .andRespond(withResourceNotFound());
+        assertEquals(0L, externalClientService.getKd5RingkasanAnggota("ANG0001").getJumlahTagihanTerbuka());
+
+        // ResourceAccessException -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8085/api/internal/anggota/ANG0001/ringkasan"))
+                .andRespond(req -> { throw new ResourceAccessException("Down"); });
+        assertThrows(ServiceUnavailableException.class, () -> externalClientService.getKd5RingkasanAnggota("ANG0001"));
+
+        // Invalid JSON -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8085/api/internal/anggota/ANG0001/ringkasan"))
+                .andRespond(withSuccess("{bad", MediaType.APPLICATION_JSON));
+        assertThrows(ServiceUnavailableException.class, () -> externalClientService.getKd5RingkasanAnggota("ANG0001"));
+    }
+
+    @Test
+    @DisplayName("notifyBekukanPlafon & notifyTutupPlafon: Blank/null alasan and failure catches")
+    void testNotifyPlafon_FailuresAndNullAlasan() {
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/anggota/ANG0001/bekukan-plafon"))
+                .andRespond(withServerError());
+        mockServer.expect(requestTo("http://localhost:8085/api/internal/anggota/ANG0001/bekukan-plafon"))
+                .andRespond(withServerError());
+        assertDoesNotThrow(() -> externalClientService.notifyBekukanPlafon("ANG0001", null));
+
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/anggota/ANG0001/bekukan-plafon"))
+                .andRespond(withSuccess());
+        mockServer.expect(requestTo("http://localhost:8085/api/internal/anggota/ANG0001/bekukan-plafon"))
+                .andRespond(withSuccess());
+        assertDoesNotThrow(() -> externalClientService.notifyBekukanPlafon("ANG0001", "   "));
+
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/anggota/ANG0001/tutup-plafon"))
+                .andRespond(withServerError());
+        mockServer.expect(requestTo("http://localhost:8085/api/internal/anggota/ANG0001/tutup-plafon"))
+                .andRespond(withSuccess());
+        assertDoesNotThrow(() -> externalClientService.notifyTutupPlafon("ANG0001"));
+    }
+
+    @Test
+    @DisplayName("getKontribusiTransaksi: All JSON shapes and error branches")
+    void testGetKontribusiTransaksi_AllFormatsAndErrors() {
+        // null anggotaIds
+        assertTrue(externalClientService.getKontribusiTransaksi(2025, null).isEmpty());
+
+        // Blank, direct object (nominal, total, kontribusi, unknown, non-number), direct array (id, nominal, totalTransaksi, kontribusi, none, missing id)
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/kontribusi"))
+                .andRespond(withSuccess("{\"ANG0001\":{\"nominal\":10},\"ANG0002\":{\"total\":20},\"ANG0003\":{\"kontribusi\":30},\"ANG0004\":{\"other\":40},\"ANG0005\":\"str\"}", MediaType.APPLICATION_JSON));
+        mockServer.expect(requestTo("http://localhost:8083/api/internal/kontribusi"))
+                .andRespond(withSuccess("[{\"id\":\"ANG0001\",\"nominal\":1},{\"anggotaId\":\"ANG0002\",\"totalTransaksi\":2},{\"id\":\"ANG0003\",\"kontribusi\":3},{\"id\":\"ANG0004\",\"none\":4},{\"noId\":5}]", MediaType.APPLICATION_JSON));
+        mockServer.expect(requestTo("http://localhost:8085/api/internal/kontribusi"))
+                .andRespond(withSuccess("   ", MediaType.APPLICATION_JSON));
+
+        Map<String, Long> res = externalClientService.getKontribusiTransaksi(
+                2025, List.of("ANG0001", "ANG0002", "ANG0003", "ANG0004", "ANG0005")
+        );
+        assertEquals(11L, res.get("ANG0001"));
+        assertEquals(22L, res.get("ANG0002"));
+        assertEquals(33L, res.get("ANG0003"));
+        assertEquals(0L, res.get("ANG0004"));
+        assertEquals(0L, res.get("ANG0005"));
+
+        // Null body, data=null, data=string
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/kontribusi"))
+                .andRespond(withSuccess());
+        mockServer.expect(requestTo("http://localhost:8083/api/internal/kontribusi"))
+                .andRespond(withSuccess("{\"data\":null}", MediaType.APPLICATION_JSON));
+        mockServer.expect(requestTo("http://localhost:8085/api/internal/kontribusi"))
+                .andRespond(withSuccess("{\"data\":\"primitive\"}", MediaType.APPLICATION_JSON));
+        Map<String, Long> resEmpty = externalClientService.getKontribusiTransaksi(2025, List.of("ANG0001"));
+        assertEquals(0L, resEmpty.get("ANG0001"));
+
+        // 400 Bad Request -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/kontribusi"))
+                .andRespond(withBadRequest());
+        assertThrows(ServiceUnavailableException.class, () ->
+                externalClientService.getKontribusiTransaksi(2025, List.of("ANG0001")));
+
+        // ResourceAccessException -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/kontribusi"))
+                .andRespond(req -> { throw new ResourceAccessException("Timeout"); });
+        assertThrows(ServiceUnavailableException.class, () ->
+                externalClientService.getKontribusiTransaksi(2025, List.of("ANG0001")));
+
+        // Invalid JSON -> 503
+        mockServer.reset();
+        mockServer.expect(requestTo("http://localhost:8082/api/internal/kontribusi"))
+                .andRespond(withSuccess("{invalid", MediaType.APPLICATION_JSON));
+        assertThrows(ServiceUnavailableException.class, () ->
+                externalClientService.getKontribusiTransaksi(2025, List.of("ANG0001")));
     }
 }
