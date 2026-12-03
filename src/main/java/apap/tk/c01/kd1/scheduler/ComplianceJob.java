@@ -16,7 +16,7 @@ public class ComplianceJob {
         this.kepatuhanService = kepatuhanService;
     }
 
-    @Scheduled(cron = "0 * * * * *", zone = "Asia/Jakarta")
+    @Scheduled(cron = "${compliance.job.cron:0 * * * * *}", zone = "${compliance.job.zone:Asia/Jakarta}")
     public void runAutomaticComplianceCheck() {
         log.info("Memulai eksekusi otomatis job pemeriksaan kepatuhan simpanan wajib...");
         try {

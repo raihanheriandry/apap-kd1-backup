@@ -26,3 +26,8 @@ external:
     url: http://localhost:8084
   kd5:
     url: http://localhost:8085
+
+compliance:
+  job:
+    cron: "-"
+    zone: Asia/Jakarta

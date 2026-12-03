@@ -44,3 +44,8 @@ external:
     url: ${KD4_BASE_URL:http://localhost:8084}
   kd5:
     url: ${KD5_BASE_URL:http://localhost:8085}
+
+compliance:
+  job:
+    cron: ${COMPLIANCE_JOB_CRON:0 * * * * *}
+    zone: ${COMPLIANCE_JOB_ZONE:Asia/Jakarta}
